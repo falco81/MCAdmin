@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3 (2026-12-29)
+
+* The page Updates shows progress of the catalogue of mods, pictures and Java, also when the loading was started by the plan
+  or by somebody else. Before, a click only answered that an update is already running
+* When CurseForge refuses the key, its own answer is shown and logged. Password managers leave the field of the key alone
+* Fields of regular checks are aligned under each other
+
 ## 1.0.2 (2026-12-29)
 
 * The web interface can answer to more addresses: `mcadmin alias add NAME`, or a question of the installer. All of them

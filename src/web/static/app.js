@@ -239,6 +239,8 @@ const EVENTS = {
   state: (servers) => takeServers({servers}),
   backups() { loadBackups().then(() => { if (S.view === 'backups') refreshView(); }).catch(() => {}); },
   jobs(l) { const was = S.jobs; S.jobs = l || []; takeJobs(was); },
+  // The page follows the loading by itself, it only has to learn that one has begun.
+  sync() { if (S.update && !syncRunning()) EVENTS.updates(); },
   updates() { loadUpdate().then(() => { if (S.view === 'updates') refreshView(); }).catch(() => {}); },
   chat(m) {
     peopleChanged();

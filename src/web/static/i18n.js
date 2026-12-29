@@ -2588,6 +2588,8 @@ const TEXT = {
   e_source_unknown: ['Unknown source.', 'Neznámý zdroj.'],
   e_source_unreachable: ['The service cannot be reached:', 'Služba není dostupná:'],
   e_stop_first: ['Stop the instance first.', 'Nejdřív instanci zastav.'],
+  e_sync_busy: ['The catalogue of mods is already being loaded.', 'Katalog modů se už načítá.'],
+  e_pics_busy: ['The pictures are already being loaded.', 'Obrázky se už načítají.'],
   e_sync_nothing: ['No instance has a loader, so there is nothing to load.', 'Žádná instance nemá loader, takže není co načíst.'],
   e_unknown_order: ['The game does not know this order.', 'Tento příkaz hra nezná.'],
   a_curse_key: ['Key of CurseForge', 'Klíč CurseForge'],

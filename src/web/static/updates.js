@@ -60,6 +60,10 @@ function updateJob(j) {
   return h('div', {class: 'pad'}, h('div', {class: 'note bad'}, h('b', {}, `${t('upd_failed', j.version)} · ${when(j.time)}`), h('div', {}, errorText({error: j.error, detail: log ? '' : j.detail})), log && j.detail ? tail : null));
 }
 const lastCheck = (f, some) => h('div', {class: 'pad stack', style: {gap: '6px'}}, f && f.error ? h('div', {class: 'note bad'}, errorText(f)) : some ? null : h('div', {}, t(f ? 'upd_none' : 'upd_unknown')), f ? h('div', {class: 'soft hint'}, t(f.auto ? 'upd_checked_auto' : 'upd_checked', when(f.time))) : null);
+/** How far a work is. Without a known end the bar only shows that something goes on. */
+const workBar = (title, done, whole, text) => h('div', {class: 'pad stack tight', role: 'status'}, h('b', {}, title),
+  h('div', {class: 'busy-bar', role: 'progressbar', 'aria-label': title, 'aria-valuenow': whole ? String(Math.min(100, Math.round(done / whole * 100))) : null}, h('i', {style: {width: (whole ? Math.max(2, Math.min(100, done / whole * 100)) : 100) + '%'}})), h('span', {class: 'soft hint'}, text));
+const bytesOf = (j) => (j.whole ? `${bytes(j.done)} / ${bytes(j.whole)}` : j.done ? bytes(j.done) : '');
 /** The application: its version, the last check, a running update and the versions on offer. */
 function appPanel() {
   const p = S.update, busy = updateRunning(), list = foundIn(p);
@@ -75,6 +79,7 @@ function gamePanel() {
   const install = (n) => act(async () => { await api('update', {action: 'java', kind: 'game', version: String(n)}); S.jobs = await api('jobs'); toast(t('job_started')); drawView(); });
   const remove = (n) => act(async () => { if (await sure(t('java_remove_ask', n), t('java_remove_help'), t('remove'))) { await api('update', {action: 'remove', kind: 'game', version: String(n)}); await loadUpdate(); drawView(); } });
   return panel([t('java_title'), button(t('java_add') + '…', act(async () => { const d = await ask({title: t('java_add'), help: t('java_add_help'), ok: t('upd_install', 'Java'), fields: field('Java', choose(21, [25, 21, 17, 16, 11, 8].map((n) => [n, 'Java ' + n]), () => {}, {name: 'n'}))}); if (d) await install(+d.n)(); }), '', {disabled: busy, 'data-focus': 'javaadd'}), button(t('upd_check'), checkNow('game'), news.length ? '' : 'go', {'data-focus': 'check-game'})],
+    S.jobs.filter((j) => j.kind === 'java' && jobRuns(j)).map((j) => workBar(j.name + ' · ' + t('job_' + j.step), j.done, j.whole, bytesOf(j))),
     missing.map((n) => h('div', {class: 'pad row line-top'}, h('span', {class: 'grow'}, t('java_missing', n)), button(t('upd_install', 'Java ' + n), install(n), 'go small', {disabled: busy}))),
     g.javas.length ? h('div', {class: 'opts'}, g.javas.map((j) => { const x = news.find((y) => y.kind === 'java' && y.id === String(j.major)); return h('div', {class: 'opt'}, h('div', {class: 'what'}, h('b', {}, 'Java ' + j.major), h('div', {class: 'help'}, [j.name, j.used.length ? t('used_by', j.used.join(', ')) : t('not_used')].filter(Boolean).join(' · '))), h('div', {class: 'ctl'}, x ? button(t('upd_install', x.name), install(j.major), 'small go', {disabled: busy, 'data-focus': 'java' + j.major}) : null, button(t('remove'), remove(j.major), 'small bad', {disabled: busy || j.used.length > 0, 'data-focus': 'rmj' + j.major}))); })) : h('div', {class: 'pad soft'}, t('java_none')),
     h('div', {class: 'line-top'}, lastCheck(g.found, news.length)),
@@ -83,20 +88,20 @@ function gamePanel() {
 }
 /** The database of mods from both catalogues, for versions of all instances. */
 function modsPanel() {
-  const m = S.update.mods, j = m.job, f = m.found, sync = (body, done) => act(async () => { await api('sync', body); if (done) toast(t(done)); await loadUpdate(); drawView(); });
+  const m = S.update.mods, j = m.job, f = m.found, sync = (body, done) => act(async () => { try { await api('sync', body); if (done) toast(t(done)); } finally { await loadUpdate(); drawView(); } }); // also after a refusal, something may run already
   const total_ = Object.values(m.counts).reduce((a, b) => a + b, 0);
   return panel([t('sync_title'), j.running ? button(t('stop'), sync({action: 'stop'}), 'small bad') : button(t(total_ ? 'sync_again' : 'sync_now'), sync({action: 'start', icons: true}, 'sync_started'), total_ ? '' : 'go', {'data-focus': 'sync', disabled: !m.targets.length})],
-    j.running ? h('div', {class: 'pad stack tight', role: 'status'}, h('b', {}, t(j.icons ? 'sync_icons' : 'sync_runs', j.now || '')), h('div', {class: 'busy-bar'}, h('i', {style: {width: (j.whole ? Math.max(2, j.done / j.whole * 100) : 2) + '%'}})), h('span', {class: 'soft hint'}, t('sync_state', num(j.done), num(j.whole), num(j.found)))) : j.error ? h('div', {class: 'pad'}, h('div', {class: 'note bad'}, errorText(j))) : null,
+    j.running ? workBar(j.now === 'icons' ? t('sync_icons') : t('sync_runs', j.now || '…'), j.done, j.whole, j.now === 'icons' ? `${num(j.done)} / ${num(j.whole)}` : j.whole ? t('sync_state', num(j.done), num(j.whole), num(j.found)) : '') : j.error ? h('div', {class: 'pad'}, h('div', {class: 'note bad'}, errorText(j))) : null,
     h('div', {class: 'opts line-top'}, h('div', {class: 'opt'}, h('div', {class: 'what'}, h('b', {}, t('sync_have', num(total_))), h('div', {class: 'help'}, Object.entries(m.counts).map(([k, n]) => `${SOURCES[k] || k}: ${num(n)}`).join(' · ') || t('sync_none'))), h('div', {class: 'ctl'}, f ? h('span', {class: 'soft hint'}, when(f.time)) : null)),
       h('div', {class: 'opt'}, h('div', {class: 'what'}, h('b', {}, t('sync_targets')), h('div', {class: 'help'}, m.targets.length ? m.targets.map((x) => `${x[0]} ${LOADER_NAMES[x[1]] || x[1]}`).join(' · ') : t('sync_no_targets')))),
-      h('div', {class: 'opt'}, h('div', {class: 'what'}, h('b', {}, t('curse_key')), h('div', {class: 'help'}, t(m.key ? 'curse_key_has' : 'curse_key_help'), ' ', h('a', {href: 'https://console.curseforge.com/', target: '_blank', rel: 'noopener noreferrer'}, 'console.curseforge.com'))), h('div', {class: 'ctl'}, m.key ? button(t('remove'), act(async () => { if (await sure(t('curse_key_remove'), t('curse_key_remove_help'), t('remove'))) await sync({action: 'key', key: ''}, 'saved')(); }), 'small bad') : null, button(t(m.key ? 'change' : 'curse_key_set'), act(async () => { const r = await askUntil({title: t('curse_key'), help: t('curse_key_help'), ok: t('save'), fields: passwordField('key', 'curse_key', {required: true, maxlength: '200'})}, (d) => api('sync', {action: 'key', key: d.key.trim()})); if (r) { toast(t('curse_key_ok')); await loadUpdate(); drawView(); } }), 'small ' + (m.key ? '' : 'go'), {'data-focus': 'cursekey'})))),
+      h('div', {class: 'opt'}, h('div', {class: 'what'}, h('b', {}, t('curse_key')), h('div', {class: 'help'}, t(m.key ? 'curse_key_has' : 'curse_key_help'), ' ', h('a', {href: 'https://console.curseforge.com/', target: '_blank', rel: 'noopener noreferrer'}, 'console.curseforge.com'))), h('div', {class: 'ctl'}, m.key ? button(t('remove'), act(async () => { if (await sure(t('curse_key_remove'), t('curse_key_remove_help'), t('remove'))) await sync({action: 'key', key: ''}, 'saved')(); }), 'small bad') : null, button(t(m.key ? 'change' : 'curse_key_set'), act(async () => { const r = await askUntil({title: t('curse_key'), help: t('curse_key_help'), ok: t('save'), fields: passwordField('key', 'curse_key', {required: true, maxlength: '200', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-bwignore': ''})}, (d) => api('sync', {action: 'key', key: d.key.trim()})); if (r) { toast(t('curse_key_ok')); await loadUpdate(); drawView(); } }), 'small ' + (m.key ? '' : 'go'), {'data-focus': 'cursekey'})))),
     h('div', {class: 'pad soft hint line-top'}, t('sync_about')));
 }
 /** Pictures and names of the game itself, for the map, the live view and the catalogue. */
 function picturesPanel() {
-  const p = S.update.pictures, j = p.job, f = p.found, start = act(async () => { await api('update', {action: 'check', kind: 'pictures'}); await loadUpdate(); drawView(); });
+  const p = S.update.pictures, j = p.job, f = p.found, start = act(async () => { try { await api('update', {action: 'check', kind: 'pictures'}); } finally { await loadUpdate(); drawView(); } });
   return panel([t('pics_title'), j.need.length || j.running ? button(t('pics_load'), start, 'go', {disabled: j.running, 'data-focus': 'pics'}) : null],
-    j.running ? h('div', {class: 'pad stack tight', role: 'status'}, h('b', {}, t('pics_running', j.version || '')), h('div', {class: 'busy-bar'}, h('i', {style: {width: '60%'}}))) : f && f.error && j.need.length ? h('div', {class: 'pad'}, h('div', {class: 'note bad'}, h('b', {}, `${t('pics_failed')} · ${when(f.time)}`), h('div', {}, errorText(f)))) : null,
+    j.running ? workBar(t('pics_running', j.version || '…'), j.done, j.whole, bytesOf(j)) : f && f.error && j.need.length ? h('div', {class: 'pad'}, h('div', {class: 'note bad'}, h('b', {}, `${t('pics_failed')} · ${when(f.time)}`), h('div', {}, errorText(f)))) : null,
     h('div', {class: 'opts'}, h('div', {class: 'opt'}, h('div', {class: 'what'}, h('b', {}, t('pics_have')), h('div', {class: 'help'}, j.have.length ? j.have.join(', ') : t('pics_none'))), h('div', {class: 'ctl'}, j.need.length ? h('span', {class: 'tag bad'}, t('pics_need', j.need.join(', '))) : j.have.length ? h('span', {class: 'tag good'}, t('done')) : null))),
     h('div', {class: 'pad soft hint line-top'}, t('pics_about')));
 }
@@ -104,7 +109,7 @@ function picturesPanel() {
 function planRow(kind) {
   const plan = (kind === 'app' ? S.update : S.update[kind]).plan;
   const save = (p) => act(async () => { await api('update', {action: 'plan', kind, plan: {every: p.every, day: p.day, time: p.time}}); await loadUpdate(); drawView(); }, 'saved')();
-  return h('div', {class: 'row'}, h('b', {class: 'plan-name'}, {app: 'MCAdmin', game: t('plan_game'), mods: t('plan_mods')}[kind]), planFields(plan, save, 'plan-' + kind));
+  return [h('b', {}, {app: 'MCAdmin', game: t('plan_game'), mods: t('plan_mods')}[kind]), planFields(plan, save, 'plan-' + kind)];
 }
 PAGES.updates = () => {
   const u = S.update;
@@ -115,6 +120,6 @@ PAGES.updates = () => {
     h('div', {class: 'soft'}, t('upd_url_help')),
     h('div', {class: 'row'}, h('button', {class: 'btn go', disabled: busy}, t('save')), u.url === u.default ? null : button(t('upd_default'), act(() => saveUpdateUrl(u.default)), '', {disabled: busy})));
   return [header(t('updates')), h('div', {class: 'stack'}, appPanel(), gamePanel(), modsPanel(), picturesPanel(),
-    panel([t('plan_title')], h('div', {class: 'pad stack', style: {gap: '12px'}}, h('div', {class: 'soft'}, t('plan_help')), planRow('app'), planRow('game'), planRow('mods'), h('div', {class: 'soft hint'}, t('plan_zone', u.now, u.zone)))),
+    panel([t('plan_title')], h('div', {class: 'pad stack', style: {gap: '12px'}}, h('div', {class: 'soft'}, t('plan_help')), h('div', {class: 'plans'}, ['app', 'game', 'mods'].map(planRow)), h('div', {class: 'soft hint'}, t('plan_zone', u.now, u.zone)))),
     panel([t('upd_source')], form))];
 };

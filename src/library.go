@@ -767,6 +767,8 @@ func (s *server) getAtlas(w http.ResponseWriter, r *http.Request, _ *Admin) {
 type pictureJob struct {
 	Running bool     `json:"running"`
 	Version string   `json:"version,omitempty"`
+	Done    int64    `json:"done"` // bytes of this version
+	Whole   int64    `json:"whole"`
 	Error   string   `json:"error,omitempty"`
 	Detail  string   `json:"detail,omitempty"`
 	Have    []string `json:"have"`
@@ -792,14 +794,14 @@ func (s *server) fetchPictures() error {
 	s.pictureMu.Lock()
 	defer s.pictureMu.Unlock()
 	if s.pictureJob.Running {
-		return updateFail("update_busy", nil)
+		return updateFail("pics_busy", nil)
 	}
 	s.pictureJob = pictureJob{Running: true}
 	go func() {
 		var failed error
 		for _, mc := range s.pictureStatus().Need {
 			s.pictureMu.Lock()
-			s.pictureJob.Version = mc
+			s.pictureJob = pictureJob{Running: true, Version: mc}
 			s.pictureMu.Unlock()
 			s.hub.broadcast("updates", nil)
 			if err := s.fetchClient(s.ctx, mc); err != nil {
@@ -832,5 +834,11 @@ func (s *server) fetchClient(ctx context.Context, mc string) error {
 	if err := os.MkdirAll(s.assetsDir(), 0755); err != nil {
 		return err
 	}
-	return s.download(ctx, v.Downloads.Client.URL, s.clientJar(mc), "sha1", v.Downloads.Client.SHA1, nil)
+	step := func(f func(j *pictureJob)) {
+		s.pictureMu.Lock()
+		f(&s.pictureJob)
+		s.pictureMu.Unlock()
+	}
+	step(func(j *pictureJob) { j.Whole = v.Downloads.Client.Size })
+	return s.download(ctx, v.Downloads.Client.URL, s.clientJar(mc), "sha1", v.Downloads.Client.SHA1, func(k int64) { step(func(j *pictureJob) { j.Done += k }) })
 }

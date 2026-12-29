@@ -585,6 +585,9 @@ func (s *server) postUpdate(w http.ResponseWriter, r *http.Request, a *Admin) {
 		}
 		s.startJob("java", "Java "+in.Version, "", a.Name, func(ctx context.Context, j *job) error {
 			s.step(j, func() { j.Step = "java" })
+			if r, err := s.newestJava(ctx, n); err == nil {
+				s.step(j, func() { j.Whole = r.Size })
+			}
 			err := s.installJava(ctx, n, true, func(k int64) { s.step(j, func() { j.Done += k }) })
 			s.hub.broadcast("updates", nil)
 			return err

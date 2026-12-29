@@ -471,7 +471,7 @@ main #panel-head .icon:hover{border-color:var(--rail-soft)}
 .checks.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px 16px}.checks.two label{display:flex;gap:9px;align-items:start}
 .plain-link{text-decoration:none}
 .opts>.opt:first-child{border-top:0}
-.plan-name{min-width:130px}
+.plans{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px 16px;align-items:center}.plans .plan>*{height:40px}.plans .plan select{width:130px}@media (max-width:620px){.plans{grid-template-columns:minmax(0,1fr);gap:6px}.plans .plan{margin-bottom:8px}}
 
 /* ---- players in the game ---- */
 .life{display:block;position:relative;min-width:104px;height:20px;border-radius:3px;background:var(--sunk);overflow:hidden;text-align:center}

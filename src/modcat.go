@@ -49,12 +49,13 @@ func (s *server) startSync(auto, icons bool) error {
 	s.sync.mu.Lock()
 	defer s.sync.mu.Unlock()
 	if s.sync.job.Running {
-		return updateFail("update_busy", nil)
+		return updateFail("sync_busy", nil)
 	}
 	ctx, stop := context.WithTimeout(s.ctx, 12*time.Hour)
 	s.sync.job, s.sync.stop = syncJob{Running: true, Auto: auto, Icons: icons, Start: time.Now().UTC()}, stop
 	go func() {
 		defer stop()
+		s.hub.broadcast("updates", nil) // a planned one starts without anybody asking
 		err := s.syncMods(ctx, icons)
 		f := &found{Time: time.Now().UTC(), Auto: auto}
 		if err != nil {

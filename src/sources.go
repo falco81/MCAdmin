@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -49,6 +50,14 @@ const curseKeyOption = "curseforge_key"
 // Without a limit for the whole request, files may be large. A silent server ends the work after a while.
 var webClient = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 60 * time.Second, TLSHandshakeTimeout: 15 * time.Second, MaxIdleConnsPerHost: 8}}
 
+var pageTags = regexp.MustCompile(`(?s)<(style|script).*?</(style|script)>|<[^>]*>`)
+
+// refusalText is the answer of a service in one short line.
+func refusalText(res *http.Response, body []byte) string {
+	t := strings.Join(strings.Fields(pageTags.ReplaceAllString(strings.ToValidUTF8(string(body), ""), " ")), " ")
+	return strings.TrimSuffix("("+res.Status+") "+shorten(t, 200), " ")
+}
+
 func (s *server) request(ctx context.Context, method, addr string, body io.Reader) (*http.Response, error) {
 	r, err := http.NewRequestWithContext(ctx, method, addr, body)
 	if err != nil {
@@ -70,9 +79,11 @@ func (s *server) request(ctx context.Context, method, addr string, body io.Reade
 		return nil, updateFail("source_unreachable", err)
 	}
 	if res.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 4<<10))
 		res.Body.Close()
 		if strings.HasPrefix(addr, curseAPI) && (res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusUnauthorized) {
-			return nil, updateFail("curse_refused", nil)
+			log.Printf("CurseForge refused the key of %d characters: %s, server %q, %s", len(r.Header.Get("x-api-key")), refusalText(res, b), res.Header.Get("Server"), r.URL.Path) // never the key itself
+			return nil, updateFail("curse_refused", errors.New(refusalText(res, b))) // what it says tells a wrong key from a blocked address
 		}
 		return nil, updateFail("source_unreachable", fmt.Errorf("%s: %s", r.URL.Host, res.Status))
 	}

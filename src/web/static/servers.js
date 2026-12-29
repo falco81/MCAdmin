@@ -27,7 +27,7 @@ const jobRuns = (j) => !['done', 'failed'].includes(j.step);
 /** Somebody made an instance or something else has ended. */
 function takeJobs(was) {
   for (const j of S.jobs) { const o = (was || []).find((x) => x.id === j.id); if (o && jobRuns(o) && !jobRuns(j)) { if (j.step === 'failed') toast(j.name + ': ' + errorText(j), true); else toast(t('job_done', j.name)); loadServers().catch(() => {}); if (S.view === 'updates') loadView().catch(() => {}); } }
-  refreshTop(); if (S.view === 'servers') { const b = $('jobs'); if (b) b.replaceChildren(...jobCards()); else refreshView(); }
+  refreshTop(); if (S.view === 'updates' && S.jobs.some((j) => j.kind === 'java')) refreshView(); if (S.view === 'servers') { const b = $('jobs'); if (b) b.replaceChildren(...jobCards()); else refreshView(); }
 }
 function jobCards() {
   return S.jobs.map((j) => {
