@@ -58,7 +58,7 @@ Download the newest package from the directory [release](release), then as root:
     cd MCAdmin-VERSION
     ./install
 
-The installer asks for the web address, the directory for instances, the port of the game (25565), the first administrator
+The installer asks for the web address and its aliases, the directory for instances, the port of the game (25565), the first administrator
 and the firewall. It installs nginx and MariaDB, creates the database, a self-signed certificate and the user `minecraft`
 unless it exists, and starts the service `mcadmin`. It can be run again if it was interrupted.
 
@@ -204,6 +204,17 @@ service needs a permission too:
     /opt/MCAdmin/bin/mcadmin restore FILE --yes    restores it
 
 The current state is saved first. A file `RESTORE.md` with the steps for a new machine lies next to every backup.
+
+## Other addresses
+
+The web interface can answer to more names than the one given to the installer. As root:
+
+    /opt/MCAdmin/bin/mcadmin alias                       list of addresses
+    /opt/MCAdmin/bin/mcadmin alias add mc.example.com
+    /opt/MCAdmin/bin/mcadmin alias remove mc.example.com
+
+All addresses share one certificate, so it must contain every name (subject alternative names). The command never changes
+the certificate, it only warns about a missing name. Upgrades keep the aliases. The names have to lead to this machine in DNS.
 
 ## Certificate
 

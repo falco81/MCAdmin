@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2 (2026-12-29)
+
+* The web interface can answer to more addresses: `mcadmin alias add NAME`, or a question of the installer. All of them
+  share one certificate, and upgrades keep them
+
 ## 1.0.1 (2026-12-29)
 
 * Live updates from GitHub: this is the first signed release and it contains the public part of the final release key.

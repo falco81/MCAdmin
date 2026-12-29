@@ -18,6 +18,7 @@ data=/var/lib/MCAdmin
 backup=$data/before-upgrade
 backups=/var/backups/MCAdmin
 version=$(<"$here/VERSION")
+aliases='' # other web addresses, versions before 1.0.2 did not have them
 
 usage() {
     cat <<EOF
@@ -53,6 +54,10 @@ this script. It therefore also works when the release key has been replaced.
 Replace the certificate:
   copy yours to $etc/tls/server.crt and server.key,
   then run: systemctl reload nginx
+
+Let the web interface answer to another address too (list them without arguments):
+  $app/bin/mcadmin alias add NAME
+  $app/bin/mcadmin alias remove NAME
 
 Create an administrator or reset a password:
   $app/bin/mcadmin set-password NAME
@@ -210,7 +215,7 @@ write_config() {
 EOF
     {
         echo "# Written by the MCAdmin installer, used by --upgrade."
-        printf '%s=%q\n' host "$host" minecraft_dir "$minecraft_dir" web_port "$web_port" game_port "$game_port"
+        printf '%s=%q\n' host "$host" minecraft_dir "$minecraft_dir" web_port "$web_port" game_port "$game_port" aliases "$aliases"
     } > "$state"
 }
 
@@ -220,7 +225,7 @@ setup_certificate() {
     say "Creating a self-signed certificate for $host"
     ( umask 077; openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 825 \
         -keyout "$etc/tls/server.key" -out "$etc/tls/server.crt" \
-        -subj "/CN=$host" -addext "subjectAltName=DNS:$host" 2>/dev/null )
+        -subj "/CN=$host" -addext "subjectAltName=DNS:$host${aliases:+,DNS:${aliases// /,DNS:}}" 2>/dev/null )
     chmod 0644 "$etc/tls/server.crt"
 }
 
@@ -242,7 +247,7 @@ put() { # put TARGET < contents
 
 fill() { # fill TEMPLATE
     sed -e "s|@USER@|$user|g; s|@GROUP@|$group|g; s|@GAME_DIR@|$minecraft_dir|g" \
-        -e "s|@HOSTNAME@|$host|g; s|@PORT@|$web_port|g; s|@CERT@|$etc/tls/server.crt|g; s|@KEY@|$etc/tls/server.key|g" \
+        -e "s|@HOSTNAME@|$host${aliases:+ $aliases}|g; s|@PORT@|$web_port|g; s|@CERT@|$etc/tls/server.crt|g; s|@KEY@|$etc/tls/server.key|g" \
         -e "s|@HTTP2_LISTEN@|$http2_listen|g; s|@HTTP2_ON@|$http2_on|g" "$here/deploy/$1"
 }
 
@@ -506,6 +511,9 @@ do_install() {
     [ "$again" = 0 ] || { load_state; default_host=$host; }
 
     ask host "Web address (host name)" "$default_host" '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' "Use lower-case letters, digits, dots and dashes."
+    ask aliases "Other web addresses (aliases, separate with spaces, none = no other)" "${aliases:-none}" '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?( +[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$' "Example: mc.example.com www.example.com"
+    [ "$aliases" != none ] || aliases=''
+    aliases=$(tr -s ' ' <<< "$aliases")
     ask minecraft_dir "Directory for instances (mods, worlds, Java)" "${minecraft_dir:-/opt/minecraft-servers}" '^/[A-Za-z0-9._/-]+$' "Enter an absolute path without spaces."
     minecraft_dir=${minecraft_dir%/}
     check_directory
@@ -534,6 +542,7 @@ do_install() {
 
     say "Summary"
     info "Address:   https://$host/ (self-signed certificate)"
+    [ -z "$aliases" ] || info "Aliases:   $aliases"
     info "Minecraft: $minecraft_dir, user $user, port $game_port on IPv4 and IPv6"
     case "$open_firewall $firewall" in
         0* | *none) info "Firewall:  not changed" ;;

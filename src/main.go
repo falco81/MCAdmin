@@ -64,6 +64,8 @@ Commands:
   serve              run the web service
   set-password NAME  create an administrator or reset a password (read from standard input)
   servers            list the instances
+  alias [add|remove NAME...]
+                     list or change other addresses of the web interface (as root)
   import DIRECTORY [--name NAME] [--stop UNIT] [--memory MB] [--java N] [--move] [--yes]
                      take over an existing Minecraft server with its mods, settings and world
                      (as root). It is copied, or with --move moved, which needs no more space.
@@ -89,13 +91,19 @@ func main() {
 	case "help":
 		fmt.Printf(usageText, version)
 		return
-	case "serve", "migrate", "set-password", "update", "run", "autostart", "servers", "import", "restore":
+	case "serve", "migrate", "set-password", "update", "run", "autostart", "servers", "import", "restore", "alias":
 	default:
 		flag.Usage()
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if flag.Arg(0) == "alias" { // needs no configuration and no database
+		if err := runAlias(flag.Args()[1:]); err != nil {
+			log.Fatal("error: ", err)
+		}
+		return
+	}
 	if err := command(ctx, *cfgPath, flag.Args()); err != nil {
 		log.Fatal("error: ", err)
 	}
