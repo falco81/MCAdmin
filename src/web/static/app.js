@@ -583,9 +583,9 @@ PAGES.records = () => {
   const tab = (v) => { S.recordTab = v; S.log = null; drawView(); loadView().catch(report); };
   let body;
   if (S.recordTab === 'actions') body = S.audit && S.audit.length ? h('div', {class: 'table'}, h('table', {}, h('thead', {}, h('tr', {}, ['time', 'who', 'action', 'detail'].map((k) => h('th', {}, t(k))))), h('tbody', {}, S.audit.map((a) => h('tr', {}, h('td', {class: 'nowrap'}, when(a.time)), h('td', {}, a.admin), h('td', {class: 'nowrap'}, TEXT['a_' + a.action] ? t('a_' + a.action) : a.action), h('td', {style: {overflowWrap: 'anywhere'}}, a.detail)))))) : h('div', {class: 'empty'}, t(S.audit ? 'nothing_yet' : 'loading'));
-  else { body = h('div', {class: 'lines log', style: {height: 'calc(100dvh - 170px)'}, tabindex: '0'}, S.log === null ? t('loading') : S.log || t('nothing_yet')); setTimeout(() => { body.scrollTop = body.scrollHeight; }); }
+  else { body = h('div', {class: 'lines log', tabindex: '0'}, S.log === null ? t('loading') : S.log || t('nothing_yet')); setTimeout(() => { body.scrollTop = body.scrollHeight; }); }
   const name = srv() ? t('log_of', srv().name) : t('server_log');
-  return [header(t('records'), segment(S.recordTab, [['actions', t('actions')], ['log', name]], tab), button(t('refresh'), act(loadView))), h('section', {class: 'sheet'}, body)];
+  return [header(t('records'), segment(S.recordTab, [['actions', t('actions')], ['log', name]], tab), button(t('refresh'), act(loadView))), h('section', {class: S.recordTab === 'actions' ? 'sheet' : 'sheet chat'}, body)];
 };
 /* ---- administrators ---- */
 PAGES.admins = () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 (2026-12-29)
+
+* Console, chat and the log fit the window exactly, also with a notice above them, so there are no two scroll bars
+
 ## 1.0.3 (2026-12-29)
 
 * The page Updates shows progress of the catalogue of mods, pictures and Java, also when the loading was started by the plan
