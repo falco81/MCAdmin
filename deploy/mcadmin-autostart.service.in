@@ -1,0 +1,13 @@
+[Unit]
+Description=Start of the chosen Minecraft instance after a boot
+Documentation=file:///opt/MCAdmin/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/MCAdmin/bin/mcadmin --config /etc/MCAdmin/config.json autostart
+TimeoutStartSec=30min
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,39 @@
+[Unit]
+Description=Minecraft instance %i
+Documentation=file:///opt/MCAdmin/README.md
+After=network-online.target
+Wants=network-online.target
+# An instance that a mod does not let live is not started for ever.
+StartLimitIntervalSec=1800
+StartLimitBurst=3
+
+# One unit for every instance, only one of them runs at a time. The instance name is the name of its folder
+# in @GAME_DIR@/servers.
+[Service]
+User=@USER@
+Group=@GROUP@
+UMask=0077
+ExecStart=/opt/MCAdmin/bin/mcadmin --config /etc/MCAdmin/config.json run %i
+RuntimeDirectory=mcadmin/%i
+RuntimeDirectoryMode=0700
+Restart=on-failure
+RestartSec=10
+# The program saves the world and ends the game by itself, only then come stronger measures.
+KillMode=mixed
+# Large modpacks need minutes to save.
+TimeoutStopSec=200
+LimitNOFILE=65536
+TasksMax=8192
+LimitCORE=0
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=@GAME_DIR@
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

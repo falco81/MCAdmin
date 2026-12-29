@@ -1,0 +1,17 @@
+# Changelog
+
+## 1.0.1 (2026-12-29)
+
+* Live updates from GitHub: this is the first signed release and it contains the public part of the final release key.
+  Version 1.0.0 has another key, so upgrade it once by hand with `./install --upgrade`. Later versions are installed
+  from the page Updates
+
+## 1.0.0 (2026-12-29)
+
+* First version. Administration of Minecraft instances with modpacks from CurseForge, Feed the Beast, Modrinth and archives,
+  vanilla with snapshots, NeoForge, Forge, Fabric and Quilt
+* One instance runs at a time, all of them share one port on IPv4 and IPv6, one can start after a boot
+* The right Java for every instance, mods with a check of versions, a catalogue of mods with pictures, an editor of all files
+* The live game from above and in 3D with an editor, an editor of data (NBT) with suggestions
+* Measuring of every block and creature with colours in the world, reasons and remedies, scan and optimize with a way back
+* Players, roles, powers, rules, messages, worlds, map, backups of all instances, signed updates

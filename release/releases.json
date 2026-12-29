@@ -1,0 +1,4 @@
+{
+ "signed": "{\n \"releases\": [\n  {\n   \"version\": \"1.0.1\",\n   \"date\": \"2026-12-29\",\n   \"size\": 7245855,\n   \"sha256\": \"ea6ae79637f3a66698e3e7abab5887fe14639c33dd9e69b760f57d62dd8b7b0b\",\n   \"notes\": \"* Live updates from GitHub: this is the first signed release and it contains the public part of the final release key.\\n  Version 1.0.0 has another key, so upgrade it once by hand with `./install --upgrade`. Later versions are installed\\n  from the page Updates\"\n  }\n ]\n}",
+ "signature": "nXCORczPWfU/R7Mqyrm6f39lxPV4mqbWGfgl2KajO5uXpn/+iughKRC2JqtJDNW09ArNiiV103RkqfZsa85GAA=="
+}

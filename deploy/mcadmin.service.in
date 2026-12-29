@@ -1,0 +1,36 @@
+[Unit]
+Description=MCAdmin web interface
+Documentation=file:///opt/MCAdmin/README.md
+Wants=mariadb.service
+After=network.target mariadb.service
+
+# Game servers are separate units, so a restart or an update of this one never touches them.
+[Service]
+User=@USER@
+Group=@GROUP@
+SupplementaryGroups=systemd-journal
+UMask=0077
+ExecStart=/opt/MCAdmin/bin/mcadmin --config /etc/MCAdmin/config.json serve
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+StateDirectory=MCAdmin/backup
+StateDirectoryMode=0700
+# Backups may go to a directory of this server. Allow other ones with "systemctl edit".
+ReadWritePaths=@GAME_DIR@ -/var/backups -/srv -/mnt -/media
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+# Installers of loaders run under this service, Java needs AF_NETLINK. Pages of memory cannot be locked against
+# execution here, Java compiles into them.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
