@@ -262,6 +262,9 @@ func (g *Game) listen(c net.Conn) {
 			g.fell = 0
 			g.conn, g.pid, g.since, g.version, g.bridge, g.ready, g.progress, g.trouble = c, m.PID, m.Started, m.Version, m.Bridge, m.Ready, m.Progress, m.Trouble
 			g.mu.Unlock()
+			if m.Ready { // it was ready before this service connected
+				go g.wake()
+			}
 		case "live":
 			live = true
 		case "line":

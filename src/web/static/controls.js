@@ -50,6 +50,7 @@ function controlsWindow() {
   loadControls(); const box = h('div', {class: 'controls'}); let stop = null;
   const draw = () => {
     const at = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.focus : ''; box.replaceChildren(...[
+      h('div', {class: 'stack tight'}, h('div', {}, h('button', {type: 'button', class: 'btn', 'data-focus': 'learn', onclick: () => learn()}, t('key_learn'))), h('span', {class: 'soft hint'}, t('key_learn_help'))),
       h('h3', {}, t('controls_mouse')),
       h('div', {class: 'control'}, h('span', {}, t('mouse_speed')), h('span', {class: 'row nowrap'}, h('input', {type: 'range', min: '10', max: '400', step: '5', value: String(CONTROLS.speed), 'aria-label': t('mouse_speed'), 'data-focus': 'speed', oninput: (e) => { CONTROLS.speed = +e.target.value; e.target.nextSibling.textContent = CONTROLS.speed + ' %'; keepControls(); }}), h('b', {class: 'control-speed'}, CONTROLS.speed + ' %'))),
       ...[['flipY', 'mouse_flip_y'], ['flipX', 'mouse_flip_x'], ['flipWheel', 'mouse_flip_wheel']].map(([k, text]) => h('div', {class: 'control'}, h('span', {}, t(text)), toggle(CONTROLS[k], t(text), (on) => { CONTROLS[k] = on; keepControls(); }, k))),
@@ -59,22 +60,27 @@ function controlsWindow() {
   };
   const row = (d) => h('div', {class: 'control'}, h('span', {}, deedName(d)), h('span', {class: 'row nowrap'}, [0, 1].map((i) => {
     const code = CONTROLS.keys[d][i], what = `${deedName(d)}: ${code ? keyName(code) : t('key_none')}`;
-    return h('span', {class: 'control-key'}, h('button', {type: 'button', class: 'btn small', 'aria-label': what, 'data-focus': d + i, onclick: (e) => listen(e.currentTarget, d, i)}, code ? keyName(code) : '–'), h('button', {type: 'button', class: 'icon', disabled: !code, title: t('key_clear'), 'aria-label': `${t('key_clear')}: ${what}`, onclick: () => { CONTROLS.own[d] = CONTROLS.keys[d].filter((c) => c !== code); layKeys(); keepControls(); draw(); }}, '×'));
+    return h('span', {class: 'control-key'}, h('button', {type: 'button', class: 'btn small', 'aria-label': what, title: t('key_change'), 'data-focus': d + i, onclick: (e) => listen(e.currentTarget, d, i)}, code ? keyName(code) : '–'), h('button', {type: 'button', class: 'icon', disabled: !code, title: t('key_clear'), 'aria-label': `${t('key_clear')}: ${what}`, onclick: () => { CONTROLS.own[d] = CONTROLS.keys[d].filter((c) => c !== code); layKeys(); keepControls(); draw(); }}, '×'));
   })));
-  const listen = (b, d, i) => {
-    if (stop) stop(); b.textContent = t('key_press'); b.classList.add('go'); b.focus(); let done = false;
+  const listen = (b, d, i, then) => {
+    if (stop) stop(); b.textContent = t('key_press'); b.classList.add('go'); b.closest('.control').classList.add('asked'); b.scrollIntoView({block: 'center'}); b.focus(); let done = false, taken = false;
     const eat = (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, all = {};
     const take = (code) => {
-      done = true; const was = deedOf(code), l = CONTROLS.keys[d].slice(); if (was) CONTROLS.own[was] = CONTROLS.keys[was].filter((c) => c !== code);
+      done = taken = true; const was = deedOf(code), l = CONTROLS.keys[d].slice(); if (was) CONTROLS.own[was] = CONTROLS.keys[was].filter((c) => c !== code);
       if (was === d) l.splice(l.indexOf(code), 1); l[Math.min(i, l.length)] = code; CONTROLS.own[d] = l; layKeys(); keepControls(); if (was && was !== d) toast(t('key_moved', keyName(code), deedName(was)));
     };
     // The release of the same key or button still belongs to the choice and must not press anything.
-    const finish = () => setTimeout(() => { if (stop === end) end(); });
+    const finish = () => setTimeout(() => { if (stop === end) { end(); if (taken && then && box.isConnected) then(); } });
     all.keydown = (e) => { eat(e); if (done || e.repeat) return; if (e.code === 'Escape') { done = true; return; } if (!e.code || /^(Alt|Meta|OS|F\d|Tab$|ContextMenu$)/.test(e.code)) { toast(t('key_not_this'), true); return; } take(e.code); };
     all.keyup = (e) => { eat(e); if (done) finish(); };
     all.mousedown = (e) => { eat(e); if (!done) take('Mouse' + e.button); }; all.mouseup = (e) => { eat(e); if (done) finish(); }; all.click = all.auxclick = all.contextmenu = eat; all.pointerdown = (e) => e.stopImmediatePropagation(); all.blur = (e) => { if (e.target === window) end(); };
     const end = stop = () => { for (const n in all) window.removeEventListener(n, all[n], true); if (stop === end) stop = null; if (box.isConnected) draw(); };
     for (const n in all) window.addEventListener(n, all[n], true);
+  };
+  /** Asks for the first key of everything, the numbers of things in the hand are left alone. */
+  const learn = () => {
+    const all = DEEDS.flatMap(([, list]) => list.map(([d]) => d)).filter((d) => !/^bar\d$/.test(d) && !(['next', 'prev'].includes(d) && !CONTROLS.keys[d].length));
+    const step = () => { const d = all.shift(); if (d) listen(box.querySelector(`[data-focus="${d}0"]`), d, 0, step); else { box.scrollIntoView({block: 'start'}); toast(t('saved')); } }; toast(t('key_learn_help')); step();
   };
   draw(); return ask({title: t('controls'), help: t('controls_help'), ok: t('close'), only: true, wide: true, fields: box, first: '[data-focus=speed]'}).then(() => { if (stop) stop(); });
 }

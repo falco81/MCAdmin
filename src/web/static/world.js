@@ -90,6 +90,6 @@ function allTab() {
 }
 PAGES.world = () => {
   const g = game(), tab = S.worldTab || 'now', pick = (v) => { S.worldTab = v; if (v === 'chests') of().chests = null; drawView(); loadView().catch(report); };
-  const head = [header(t('world'), g ? segment(tab, ['now', 'all', 'residents', 'chests'].map((k) => [k, t('wt_' + k)]), pick) : null), offlineNote()];
+  const head = [header(t('world'), g ? segment(tab, ['now', 'all', 'residents', 'chests'].map((k) => [k, t('wt_' + k)]), pick) : null, copySetButton('gamerules')), offlineNote()];
   return g ? [...head, {now: nowTab, all: allTab, residents: residentsTab, chests: chestsTab}[tab](g)] : head;
 };

@@ -518,14 +518,21 @@ func (g *Game) wake() {
 	if len(start) == 0 {
 		return
 	}
-	for g.now() == nil && ctx.Err() == nil { // the world can be controlled a moment after it is ready
+	for g.now() == nil && ctx.Err() == nil && !g.info().Plain { // the world can be controlled a moment after it is ready
 		select {
 		case <-ctx.Done():
 		case <-time.After(time.Second):
 		}
 	}
 	for k, v := range start {
-		if _, err := g.ask(ctx, "prop", k, v); err != nil {
+		_, err := g.ask(ctx, "prop", k, v)
+		if errors.Is(err, errNoBridge) { // only the console works in this instance
+			err = g.console("gamerule " + k + " " + v)
+		}
+		if errors.Is(err, errOffline) {
+			return // the rest waits for the next start
+		}
+		if err != nil {
 			log.Printf("%s: %s: %v", g.id, k, err) // a rule that this version does not have
 		}
 	}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.7 (2026-12-29)
+
+* Copying of settings between instances includes rules of the world (gamerules), also those of mods. A running game gets them at
+  once, a stopped one right after its next start. Names are translated between versions before and since 1.21.11
+* The window Controls can ask for all keys one by one
+
 ## 1.0.6 (2026-12-29)
 
 * Keys and buttons of the mouse of the 3D walk can be changed, and there is the sensitivity of the mouse and inverted axes and

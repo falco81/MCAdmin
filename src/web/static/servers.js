@@ -185,7 +185,7 @@ async function changeVersion(s) {
 }
 async function versionBack(s) { if (await sure(t('version_back'), t('version_back_help'), t('version_back'))) { await api('servers', {action: 'back', id: s.id}); toast(t('done')); await loadServers(); } }
 /** Copies settings between servers: from another one to this one, or from this one to more of them. */
-const COPY_PARTS = ['rules', 'messages', 'game', 'copies'];
+const COPY_PARTS = ['rules', 'messages', 'game', 'gamerules', 'copies'];
 async function copySettings(parts, s = srv()) {
   const others = S.servers.filter((x) => x.id !== s.id), m = {way: 'from', from: others[0].id, to: new Set(others.length === 1 ? [others[0].id] : []), parts: new Set(parts)};
   const box = h('div', {class: 'stack', style: {gap: '18px'}});
@@ -200,7 +200,7 @@ async function copySettings(parts, s = srv()) {
     return api('copy', {from: m.way === 'from' ? m.from : s.id, to, parts: COPY_PARTS.filter((k) => m.parts.has(k))});
   });
   if (!r) return;
-  toast(t('cs_done')); await loadServers(); await loadView(); drawView();
+  const later = r[0].later.map(serverById).filter(Boolean).map((x) => x.name).join(', '); toast(later ? t('cs_later', later) : t('cs_done')); await loadServers(); await loadView(); drawView();
   const again = r[0].restart.map(serverById).filter(Boolean);
   if (again.length && await sure(t('cs_restart'), t('cs_restart_help', again.map((x) => x.name + (x.state && x.state.players.length ? ` (${t('cs_players', num(x.state.players.length))})` : '')).join(', ')), t('restart'))) for (const x of again) await api('server/' + x.id + '/service', {action: 'restart'});
 }

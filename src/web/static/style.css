@@ -675,3 +675,4 @@ textarea.editor{border:0!important;border-radius:0!important;background:transpar
 @media (max-width:700px){.tick-chart{gap:0}.nbt-row>.more{order:2}.nbt-edit{order:3}.plan-foot{position:static}.nbt-window .row{flex-wrap:wrap}}
 .controls{display:grid;gap:4px}.controls h3{margin:14px 0 4px}.controls h3:first-child{margin-top:0}.control{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;padding:4px 0;border-bottom:1px solid var(--line)}.control-speed{width:52px;text-align:right;font-variant-numeric:tabular-nums}
 .control-key{display:inline-flex;align-items:center}.control-key .btn{min-width:112px;justify-content:center}.control-key .icon:disabled{visibility:hidden}@media (max-width:520px){.control-key .btn{min-width:88px}}
+.control.asked{background:var(--sunk);outline:2px solid var(--amber);outline-offset:4px;border-radius:4px}
