@@ -10,7 +10,7 @@ const keepWalk = () => { try { localStorage.setItem('walk', JSON.stringify({bar:
 const SHADER = {
   world: [`#version 300 es
 precision highp float; in vec3 place; in uint tile; in vec4 more; in vec4 tone; uniform mat4 eye; uniform vec3 origin; uniform vec3 camera; out vec2 uv; flat out uint pic; out vec2 light; out vec4 colour; out float away;
-void main() { vec3 p = place / 16.0 + origin; uv = more.xy / 16.0; pic = tile; light = more.zw / 255.0; colour = tone / 255.0; away = length(p.xz - camera.xz); gl_Position = eye * vec4(p, 1.0); }`,
+void main() { vec3 p = place / 64.0 + origin; uv = more.xy / 240.0; pic = tile; light = more.zw / 255.0; colour = tone / 255.0; away = length(p.xz - camera.xz); gl_Position = eye * vec4(p, 1.0); }`,
   `#version 300 es
 precision highp float; precision highp sampler2DArray; in vec2 uv; flat in uint pic; in vec2 light; in vec4 colour; in float away; uniform sampler2DArray pages; uniform float day; uniform vec4 sky; uniform float far; uniform float glassy; out vec4 result;
 void main() {
@@ -39,7 +39,7 @@ function chunkMesh(land, c) {
   const make = () => ({b: new ArrayBuffer(65536), n: 0}), thick = make(), clear = make(), views = (o) => { o.i = new Int16Array(o.b); o.u = new Uint16Array(o.b); o.c = new Uint8Array(o.b); }; views(thick); views(clear);
   const point = (o, x, y, z, tile, u, v, lit, tint, dark) => {
     if ((o.n + 1) * 16 > o.b.byteLength) { const b = new ArrayBuffer(o.b.byteLength * 2); new Uint8Array(b).set(o.c); o.b = b; views(o); }
-    const p = o.n * 8, q = o.n * 16; o.i[p] = x; o.i[p + 1] = y; o.i[p + 2] = z; o.u[p + 3] = tile < 0 ? 65535 : tile; o.c[q + 8] = u; o.c[q + 9] = v; o.c[q + 10] = (lit >> 4) * 17; o.c[q + 11] = (lit & 15) * 17; o.c[q + 12] = tint >> 16; o.c[q + 13] = tint >> 8 & 255; o.c[q + 14] = tint & 255; o.c[q + 15] = dark; o.n++;
+    const p = o.n * 8, q = o.n * 16; o.i[p] = Math.round(x * 4); o.i[p + 1] = Math.round(y * 4); o.i[p + 2] = Math.round(z * 4); o.u[p + 3] = tile < 0 ? 65535 : tile; o.c[q + 8] = Math.max(0, Math.min(240, u * 15)); o.c[q + 9] = Math.max(0, Math.min(240, v * 15)); o.c[q + 10] = (lit >> 4) * 17; o.c[q + 11] = (lit & 15) * 17; o.c[q + 12] = tint >> 16; o.c[q + 13] = tint >> 8 & 255; o.c[q + 14] = tint & 255; o.c[q + 15] = dark; o.n++;
   };
   const colourOf = new Map(), number_ = (css) => { let n = colourOf.get(css); if (n === undefined) { const m = /^#([0-9a-f]{6})/i.exec(css || ''); n = m ? parseInt(m[1], 16) : 0x888888; colourOf.set(css, n); } return n; };
   const solidAt = (x, y, z) => { const i = at(x, y, z); return i > 0 && lookOf(i).solid; };
@@ -52,11 +52,26 @@ function chunkMesh(land, c) {
       const u = up ? px : f < 4 ? (f === 2 ? 16 - px : px) : f === 4 ? pz : 16 - pz, v = up ? (f === 0 ? pz : 16 - pz) : 16 - py; point(o, (x) * 16 + px, y * 16 + py, z * 16 + pz, tile, u, v, Math.max(lit & 15, glow) | lit & 0xf0, tint, dark);
     }
   };
-  const FULL = [0, 0, 0, 16, 16, 16];
+  const lack = new Set(), FULL = [0, 0, 0, 16, 16, 16], extra = (library() || {pages: 0}).pages * 4096, wetAt = (n) => n > 0 && (lookOf(n).liquid || lookOf(n).wet), water = lookOf(stateId('minecraft:water'));
+  /** A block by its real model. */
+  const real = (o, k, s, x, y, z) => {
+    const tinted = k.name === 'minecraft:redstone_wire' ? WIRE(k.props) : k.tint ? number_(k.tint) : 0xffffff, same = k.clear && k.whole && !/leaves$/.test(k.name), here = light(x, y, z), glow = k.lit ? 15 : 0;
+    for (const c of s) for (const f of chosen(c, X + x, y, Z + z)) {
+      const d = SIDES[f.side]; if (f.cull >= 0) { const e = SIDES[f.cull], n = at(x + e[0], y + e[1], z + e[2]); if (n < 0) continue; if (n > 0) { const l = lookOf(n); if (l.solid || same && l.id === k.id) continue; } }
+      const beside = light(x + d[0], y + d[1], z + d[2]), lit = f.edge ? beside : Math.max(here & 0xf0, beside & 0xf0) | Math.max(here & 15, beside & 15), up = f.side < 2;
+      for (let i = 0; i < 4; i++) {
+        const p = f.p[i]; let dark = f.shade; if (f.edge && !f.flat && !k.plant) { const a = p.map((v) => (v > 8 ? 1 : -1)), s1 = up ? [a[0], 0, 0] : [0, a[1], 0], s2 = up ? [0, 0, a[2]] : f.side < 4 ? [a[0], 0, 0] : [0, 0, a[2]], bx = x + d[0], by = y + d[1], bz = z + d[2], one = solidAt(bx + s1[0], by + s1[1], bz + s1[2]), two = solidAt(bx + s2[0], by + s2[1], bz + s2[2]), n = one && two ? 3 : (one ? 1 : 0) + (two ? 1 : 0) + (solidAt(bx + s1[0] + s2[0], by + s1[1] + s2[1], bz + s1[2] + s2[2]) ? 1 : 0); dark = Math.round(dark * (1 - n * 0.17)); }
+        point(o, x * 16 + p[0], y * 16 + p[1], z * 16 + p[2], f.tile < 0 ? -1 : extra + f.tile, f.uv[i][0], f.uv[i][1], Math.max(lit & 15, glow) | lit & 0xf0, f.tile < 0 ? number_(k.colour) : f.tint < 0 ? 0xffffff : tinted, dark);
+      }
+    }
+  };
   for (const [sy, s] of c.secs) {
     if (!s.at && lookOf(s.pal[0]).none) continue; const looks = s.pal.map(lookOf), Y = sy * 16; if (looks.every((k) => k.none)) continue;
     for (let i = 0; i < 4096; i++) {
       const k = looks[s.at ? s.at[i] : 0]; if (k.none) continue; const x = i & 15, z = i >> 4 & 15, y = Y + (i >> 8);
+      if (k.wet && !k.liquid) { const top = wetAt(at(x, y + 1, z)) ? 16 : 14; for (let f = 0; f < 6; f++) { const n = at(x + DIRS[f][0], y + DIRS[f][1], z + DIRS[f][2]); if (n < 0 || wetAt(n) || n > 0 && lookOf(n).solid && !(f === 0 && top < 16)) continue; box(clear, water, [0, 0, 0, 16, top, 16], x, y, z, f, false); } }
+      const see = /stained_glass|:ice$|slime_block|honey_block|tinted_glass|_portal$/.test(k.name) ? clear : thick;
+      if (!k.liquid) { const s = shapeOf(k); if (k.shape === undefined) lack.add(k.name); if (s) { real(see, k, s, x, y, z); continue; } }
       if (k.plant) {
         const lit = light(x, y, z), tint = k.tiles[1] < 0 ? number_(k.colour) : k.tint ? number_(k.tint) : 0xffffff;
         for (const [a, b, e, f] of [[1, 1, 15, 15], [15, 1, 1, 15]]) { const q = [[a, 16, b, 0, 0], [a, 0, b, 0, 16], [e, 0, f, 16, 16], [e, 16, f, 16, 0]]; for (const l of [q, [q[3], q[2], q[1], q[0]]]) for (const p of l) point(thick, x * 16 + p[0], y * 16 + p[1], z * 16 + p[2], k.tiles[1], p[3], p[4], lit, tint, 240); }
@@ -64,15 +79,15 @@ function chunkMesh(land, c) {
       }
       if (k.liquid) {
         const above = at(x, y + 1, z), top = above > 0 && lookOf(above).liquid ? 16 : k.level;
-        for (let f = 0; f < 6; f++) { const n = at(x + DIRS[f][0], y + DIRS[f][1], z + DIRS[f][2]); if (n < 0) continue; const l = lookOf(n); if (l.liquid || l.solid && !(f === 0 && top < 16)) continue; box(k.liquid === 1 ? clear : thick, k, [0, 0, 0, 16, top, 16], x, y, z, f, false); }
+        for (let f = 0; f < 6; f++) { const n = at(x + DIRS[f][0], y + DIRS[f][1], z + DIRS[f][2]); if (n < 0) continue; const l = lookOf(n); if (l.liquid || l.wet || l.solid && !(f === 0 && top < 16)) continue; box(k.liquid === 1 ? clear : thick, k, [0, 0, 0, 16, top, 16], x, y, z, f, false); }
         continue;
       }
       if (k.parts) { for (const b of k.parts) for (let f = 0; f < 6; f++) { const edge = f === 0 ? b[4] >= 16 : f === 1 ? b[1] <= 0 : f === 2 ? b[2] <= 0 : f === 3 ? b[5] >= 16 : f === 4 ? b[0] <= 0 : b[3] >= 16; if (edge && solidAt(x + DIRS[f][0], y + DIRS[f][1], z + DIRS[f][2])) continue; box(thick, k, b, x, y, z, f, false); } continue; }
-      const see = /stained_glass|:ice$|slime_block|honey_block|tinted_glass/.test(k.name) ? clear : thick;
       for (let f = 0; f < 6; f++) { const n = at(x + DIRS[f][0], y + DIRS[f][1], z + DIRS[f][2]); if (n < 0) continue; if (n > 0) { const l = lookOf(n); if (l.solid || l.id === k.id && !/leaves$/.test(k.name)) continue; } box(see, k, FULL, x, y, z, f, true); }
     }
   }
-  return {thick: new Uint8Array(thick.b, 0, thick.n * 16), clear: new Uint8Array(clear.b, 0, clear.n * 16), x: X, z: Z};
+  if (SH.want.size) askShapes();
+  return {thick: new Uint8Array(thick.b, 0, thick.n * 16), clear: new Uint8Array(clear.b, 0, clear.n * 16), x: X, z: Z, lack: [...lack]};
 }
 
 const M4 = {
@@ -212,8 +227,10 @@ class Walk {
 
   /* drawing */
   loadPages() {
-    const l = library(), gl = this.gl; if (!l || !l.pages) return; if (this.pagesOf !== l.hash) { if (this.tex) gl.deleteTexture(this.tex); this.tex = gl.createTexture(); this.pagesOf = l.hash; this.have = new Set(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, 1024, 1024, l.pages); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, 4); }
-    if (this.have.size >= l.pages) return; let fresh = false; gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); for (let i = 0; i < l.pages; i++) { if (this.have.has(i)) continue; const img = atlasPage(l, i); if (!img) continue; gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, img.width, img.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, img); this.have.add(i); fresh = true; } if (fresh) gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    const l = library(), gl = this.gl; if (!l || !l.pages) return; shapesFor(l); const more = Math.max(0, Math.min(EXTRA_TILES / 4096, 15 - l.pages, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) - l.pages)); if (this.pagesOf !== l.hash) { if (this.tex) gl.deleteTexture(this.tex); this.tex = gl.createTexture(); this.pagesOf = l.hash; this.have = new Set(); this.cut = 0; this.cutOf = SH.data; gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, 1024, 1024, l.pages + more); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, 4); }
+    if (this.cutOf !== SH.data) { this.cut = 0; this.cutOf = SH.data; } const last = Math.min(SH.data.length, more * 4096); if (this.have.size >= l.pages && this.cut >= last) return; let fresh = false; gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+    for (; this.cut < last; this.cut++) { const n = this.cut % 4096; gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, n % 64 * 16, (n >> 6) * 16, l.pages + (this.cut >> 12), 16, 16, 1, gl.RGBA, gl.UNSIGNED_BYTE, SH.data[this.cut]); fresh = true; }
+    for (let i = 0; i < l.pages; i++) { if (this.have.has(i)) continue; const img = atlasPage(l, i); if (!img) continue; gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, img.width, img.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, img); this.have.add(i); fresh = true; } if (fresh) gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
   }
   buffer(data) { const gl = this.gl; if (!data.length) return null; const quads = data.length / 64; this.need(quads); const v = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); for (let i = 0; i < 4; i++) gl.enableVertexAttribArray(i); gl.vertexAttribPointer(0, 3, gl.SHORT, false, 16, 0); gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 16, 6); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 16, 8); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 16, 12); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.index); gl.bindVertexArray(null); return {v, b, n: quads * 6}; }
   need(quads) { if (quads <= this.indexed) return; const gl = this.gl, n = this.indexed = Math.max(20000, quads * 2), a = new Uint32Array(n * 6); for (let i = 0, p = 0, q = 0; i < n; i++, q += 4) { a[p++] = q; a[p++] = q + 1; a[p++] = q + 2; a[p++] = q; a[p++] = q + 2; a[p++] = q + 3; } gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.index); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, a, gl.STATIC_DRAW); }
@@ -226,7 +243,7 @@ class Walk {
     this.loadPages(); const eye = [this.p[0], this.p[1] + 1.62, this.p[2]], far = WALK.far * 16, view = M4.times(M4.lens(1.25 * Math.min(1, 0.6 + this.w / this.hh * 0.25), this.w / this.hh, 0.08, far * 1.7 + 200), M4.look(this.yaw, this.pitch)), cx = Math.floor(eye[0] / 16), cz = Math.floor(eye[2] / 16);
     const order = []; for (const c of this.land.chunks.values()) if (c.ready) { const d = Math.hypot(c.cx + 0.5 - eye[0] / 16, c.cz + 0.5 - eye[2] / 16); if (d <= WALK.far + 1) order.push([d, c]); } order.sort((a, b) => a[0] - b[0]);
     const until = performance.now() + (this.meshes.size < 9 ? 40 : 9), look = lib ? lib.hash : ''; let made = 0; const keep = new Set();
-    for (const [, c] of order) { const key = this.land.key(c.cx, c.cz); keep.add(key); let m = this.meshes.get(key); if (m && m.rev === c.rev && m.look === look) continue; if (performance.now() > until && made) continue; const four = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => { const n = this.land.chunk(c.cx + a, c.cz + b); return n && (n.ready || n.none) || Math.abs(c.cx + a - cx) > WALK.far || Math.abs(c.cz + b - cz) > WALK.far; }); if (!four && !m && order.length > 4) continue; const x = chunkMesh(this.land, c); if (m) this.drop(m); this.meshes.set(key, m = {rev: c.rev, look, x: x.x, z: x.z, thick: this.buffer(x.thick), clear: this.buffer(x.clear)}); made++; }
+    for (const [, c] of order) { const key = this.land.key(c.cx, c.cz); keep.add(key); let m = this.meshes.get(key); if (m && m.rev === c.rev && m.look === look && !(m.v !== SH.version && m.lack.some((n) => SH.blocks.has(n)))) { if (m) m.v = SH.version; continue; } if (performance.now() > until && made) continue; const four = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => { const n = this.land.chunk(c.cx + a, c.cz + b); return n && (n.ready || n.none) || Math.abs(c.cx + a - cx) > WALK.far || Math.abs(c.cz + b - cz) > WALK.far; }); if (!four && !m && order.length > 4) continue; const x = chunkMesh(this.land, c); if (m) this.drop(m); this.meshes.set(key, m = {rev: c.rev, look, v: SH.version, lack: x.lack, x: x.x, z: x.z, thick: this.buffer(x.thick), clear: this.buffer(x.clear)}); made++; }
     for (const [k, m] of this.meshes) if (!keep.has(k)) { this.drop(m); this.meshes.delete(k); }
     const w = this.world; gl.useProgram(w.p); gl.uniformMatrix4fv(w.u.eye, false, view); gl.uniform3f(w.u.camera, 0, 0, 0); gl.uniform1f(w.u.day, sun); gl.uniform4f(w.u.sky, ...sky, 1); gl.uniform1f(w.u.far, far); gl.activeTexture(gl.TEXTURE0); if (this.tex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); gl.uniform1i(w.u.pages, 0);
     const f = this.forward(), ahead = (m) => { const x = m.x + 8 - eye[0], z = m.z + 8 - eye[2]; return x * f[0] + z * f[2] > -24 - Math.abs(f[1]) * 200; }; const list = order.map(([, c]) => this.meshes.get(this.land.key(c.cx, c.cz))).filter((m) => m && ahead(m));
@@ -239,10 +256,11 @@ class Walk {
   drawLiving(view, eye, creatures, items, people, light) {
     const pts = [], col = []; this.list = []; const css = {}; const rgb_ = (c) => css[c] || (css[c] = (() => { const x = Walk.ink || (Walk.ink = h('canvas', {width: 1, height: 1}).getContext('2d', {willReadFrequently: true})); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; })());
     const cube = (x, y, z, w, hh, d, c, turn = 0) => { const cs = Math.cos(turn), sn = Math.sin(turn), [r, g, b] = rgb_(c); CORNERS.forEach((q, f) => { const s = SHADES[f] / 255, v = q.map((p) => { const a = (p[0] - 0.5) * w, e = (p[2] - 0.5) * d; return [x + a * cs + e * sn, y + p[1] * hh, z - a * sn + e * cs]; }); for (const i of [0, 1, 2, 0, 2, 3]) { pts.push(v[i][0] - eye[0], v[i][1] - eye[1], v[i][2] - eye[2]); col.push(r * s, g * s, b * s, 255); } }); };
-    for (const [n, [x, z, y]] of creatures) { const q = n.name.toLowerCase(), big = /ghast|dragon|ravager|warden/.test(q), wide = big ? 1 : /cow|pig|sheep|horse|spider|hoglin|goat|camel|donkey|llama|polar/.test(q) ? 0.45 : /slime|magma/.test(q) ? 0.5 : /chicken|bat|rabbit|bee|cat|silverfish|parrot|allay|vex/.test(q) ? 0.2 : 0.3, hh = big ? 2.4 : wide === 0.45 ? 1.2 : wide === 0.5 ? 1 : wide === 0.2 ? 0.6 : 1.85, hot = TK.show ? heatOfCreature(n, L.dim) : null, c = hot ? hot.colour : FRIENDLY.test(n.name) ? '#5fa873' : nameColour(n.name); cube(x, y, z, wide * 2, hh * 0.72, wide * 1.6, c); cube(x, y + hh * 0.72, z, wide * 1.5, hh * 0.28, wide * 1.5, '#d9c7a8'); this.list.push(['npc', n, [x, z, y], wide, hh]); }
-    const near = people.filter(([p]) => !p.dead).map(([p, [x, z, y]]) => ({p, away: Math.hypot(x - eye[0], y - eye[1], z - eye[2])})); lookAtClothes(near); if (!this.figures) this.figures = new Figures(this);
+    if (!this.figures) this.figures = new Figures(this); if (!this.lastAt) this.lastAt = new Map(); const seen = new Map();
+    for (const [n, [x, z, y]] of creatures) { const q = n.name.toLowerCase(), big = /ghast|dragon|ravager|warden/.test(q), wide = big ? 1 : /cow|pig|sheep|horse|spider|hoglin|goat|camel|donkey|llama|polar/.test(q) ? 0.45 : /slime|magma/.test(q) ? 0.5 : /chicken|bat|rabbit|bee|cat|silverfish|parrot|allay|vex/.test(q) ? 0.2 : 0.3, hh = big ? 2.4 : wide === 0.45 ? 1.2 : wide === 0.5 ? 1 : wide === 0.2 ? 0.6 : 1.85, hot = TK.show ? heatOfCreature(n, L.dim) : null, c = hot ? hot.colour : FRIENDLY.test(n.name) ? '#5fa873' : nameColour(n.name); const was = this.lastAt.get(n.id), moving = was && Math.hypot(was[0] - x, was[1] - z) > 0.002; if (n.id) seen.set(n.id, [x, z, moving ? performance.now() : was ? was[2] : 0]); if (this.figures.creature(n, [x, y, z], n.way === undefined ? 0 : -n.way * Math.PI / 180, performance.now() - (seen.get(n.id) || [0, 0, 0])[2] < 250, eye, hot ? rgb_(c).map((v) => 0.35 + v / 255 * 0.65).slice(0, 3) : null)) { this.list.push(['npc', n, [x, z, y], wide, hh]); continue; } cube(x, y, z, wide * 2, hh * 0.72, wide * 1.6, c); cube(x, y + hh * 0.72, z, wide * 1.5, hh * 0.28, wide * 1.5, '#d9c7a8'); this.list.push(['npc', n, [x, z, y], wide, hh]); } this.lastAt = seen;
+    const near = people.filter(([p]) => !p.dead).map(([p, [x, z, y]]) => ({p, away: Math.hypot(x - eye[0], y - eye[1], z - eye[2])})); lookAtClothes(near);
     for (const [p, [x, z, y, way, v]] of people) { if (p.dead) continue; if (this.figures.add(p.name, [x, y, z], way, v > 0.3, p.held, eye)) { this.list.push(['player', p, [x, z, y], 0.3, 1.85]); continue; } const c = nameColour(p.name), s = v > 0.3 ? Math.sin(performance.now() / 110) * 0.22 : 0, sn = Math.sin(way), cs = Math.cos(way); cube(x + sn * s, y, z + cs * s, 0.24, 0.72, 0.24, '#34406e', way); cube(x - sn * s, y, z - cs * s, 0.24, 0.72, 0.24, '#2c375f', way); cube(x, y + 0.72, z, 0.5, 0.68, 0.27, c, way); cube(x + cs * 0.36, y + 0.72, z - sn * 0.36, 0.2, 0.66, 0.2, '#c99a78', way); cube(x - cs * 0.36, y + 0.72, z + sn * 0.36, 0.2, 0.66, 0.2, '#c99a78', way); cube(x, y + 1.4, z, 0.48, 0.44, 0.48, '#d8ab88', way); cube(x, y + 1.72, z, 0.5, 0.14, 0.5, '#4a3320', way); this.list.push(['player', p, [x, z, y], 0.3, 1.85]); }
-    for (const [n, [x, z, y]] of items) cube(x, y + 0.18 + Math.sin(performance.now() / 400) * 0.05, z, 0.22, 0.22, 0.22, '#f3dd9a', performance.now() / 700);
+    for (const [n, [x, z, y]] of items) if (thingIds().has(n.name)) this.figures.lying(thingIds().get(n.name), [x, y, z], eye); else cube(x, y + 0.18 + Math.sin(performance.now() / 400) * 0.05, z, 0.22, 0.22, 0.22, '#f3dd9a', performance.now() / 700);
     if (pts.length) this.loosely(view, pts, col, this.gl.TRIANGLES, light); this.figures.draw(view, light);
   }
   drawFrame(view, eye) { const a = this.aimed; if (!a) return; const k = lookOf(a.id), pts = [], col = [], e = 0.003; for (const b of k.parts || (k.plant ? [[2, 0, 2, 14, 13, 14]] : [[0, 0, 0, 16, 16, 16]])) { const lo = [0, 1, 2].map((i) => a.at[i] + b[i] / 16 - e - eye[i]), hi = [0, 1, 2].map((i) => a.at[i] + b[i + 3] / 16 + e - eye[i]); for (const [p, q] of [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) for (const n of [p, q]) { pts.push(n & 1 ? hi[0] : lo[0], n & 4 ? hi[1] : lo[1], n & 2 ? hi[2] : lo[2]); col.push(10, 10, 10, 255); } } this.loosely(view, pts, col, this.gl.LINES, 1); }

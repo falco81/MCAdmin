@@ -27,7 +27,7 @@ The interface is in English and Czech.
 * **Inventory and items** in the 3D walk like NEI, with recipes and uses of the game and mods
 * **Search for items** in all chests, **map** of all dimensions with claimed and loaded chunks of all teams, **world**: time, weather, difficulty, bosses, rules of the game
 * **Players**: everybody who has ever been here, with visits, addresses, notes, roles, bans, inventory. Give, heal, teleport,
-  effects, levels, modes, kick, ban by name or address
+  effects, levels, modes, kick, ban by name or address. **Operators and the whitelist** of the game by a click
 * **Chat**, **console**, **messages** with ready looks and automatic messages, **rules** with switches, **own roles** with powers in
   the game, **warnings**, votes, contests, planned restarts and new worlds
 * **Worlds**: named saves, automatic copies, upload, download, new worlds
@@ -159,8 +159,11 @@ Players do not need anything. Honestly said:
 * **Claims** on the map: "loaded" are chunks loaded permanently, the dashed line is what the game loads around players.
 * Keys, buttons of the mouse, its sensitivity and inverted axes are set by **Controls** in the walk. They belong to your account.
 * What players build appears after the game saves the world, about every 20 seconds while somebody watches. Players and creatures move at once.
-* Pictures of blocks and things come from the game itself (one click on the page **Updates**) and from the installed mods. Special
-  shapes that mods draw by a program are simplified.
+* Pictures of blocks and things come from the game itself (one click on the page **Updates**) and from the installed mods. Blocks
+  have their real models, also those of mods. Models of creatures are read from programs of the game and mods (nothing of them is
+  run) and from files of GeckoLib. What a mod draws in its own special way, and creatures whose model or picture cannot be told by
+  its name, stay simplified. For versions before 26.1 the list of names of the game is downloaded from Mojang.
+* The power **Flying** needs NeoForge for Minecraft 1.21 or newer. It does not change the mode of the game.
 
 ## Commands of players
 

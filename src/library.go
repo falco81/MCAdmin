@@ -36,7 +36,7 @@ import (
 const (
 	tileSide     = 16
 	atlasSide    = 64 // tiles in a row of one page
-	libraryBuild = "5"
+	libraryBuild = "6"
 )
 
 type blockLook struct {
@@ -66,6 +66,7 @@ type library struct {
 	Blocks   map[string]*blockLook `json:"blocks"`
 	Items    []itemLook            `json:"items"`
 	Entities map[string]string     `json:"entities"`
+	Folk     map[string]string     `json:"folk"` // professions of villagers by the name that the game shows
 	Effects  map[string]string     `json:"effects"`
 	Enchants map[string]string     `json:"enchants"`
 	Traits   map[string]string     `json:"traits"` // attributes
@@ -86,6 +87,38 @@ func (s *server) assetsDir() string { return filepath.Join(s.cfg.GameDir, "asset
 
 // clientJar has the pictures of the game itself, it comes from the servers of Mojang.
 func (s *server) clientJar(mc string) string { return filepath.Join(s.assetsDir(), mc+".jar") }
+
+// clientNames is the list of real names that Mojang publishes for versions whose program has hidden ones.
+func (s *server) clientNames(mc string) string { return filepath.Join(s.assetsDir(), mc+".names") }
+
+// haveNames downloads the list once. Without it only models of creatures of the game itself are missing.
+func (s *server) haveNames(ctx context.Context, mc string) {
+	if !isFile(s.clientJar(mc)) || isFile(s.clientNames(mc)) {
+		return
+	}
+	s.namesMu.Lock()
+	defer s.namesMu.Unlock()
+	if isFile(s.clientNames(mc)) || time.Since(s.namesAt[mc]) < time.Hour {
+		return
+	}
+	if s.namesAt == nil {
+		s.namesAt = map[string]time.Time{}
+	}
+	s.namesAt[mc] = time.Now()
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	v, err := s.mojangVersion(ctx, mc)
+	if err == nil {
+		if f := v.Downloads.Names; f.URL == "" { // newer versions do not hide anything
+			err = os.WriteFile(s.clientNames(mc), nil, 0644)
+		} else {
+			err = s.download(ctx, f.URL, s.clientNames(mc), "sha1", f.SHA1, func(int64) {})
+		}
+	}
+	if err != nil {
+		log.Printf("names of Minecraft %s: %v", mc, err)
+	}
+}
 
 type jarSource struct {
 	name string
@@ -130,7 +163,7 @@ func (j jarSource) names() []string {
 func (g *Game) libraryHash() string {
 	n := g.info()
 	h := sha256.New()
-	fmt.Fprintln(h, libraryBuild, n.MC, modTime(g.srv.clientJar(n.MC)).Unix())
+	fmt.Fprintln(h, libraryBuild, n.MC, modTime(g.srv.clientJar(n.MC)).Unix(), modTime(g.srv.clientNames(n.MC)).Unix())
 	es, _ := os.ReadDir(filepath.Join(g.srv.cfg.playDir(g.id), "mods"))
 	for _, e := range es {
 		if fi, err := e.Info(); err == nil && strings.HasSuffix(e.Name(), ".jar") {
@@ -151,6 +184,9 @@ func (g *Game) getLib(ctx context.Context) (*library, error) {
 	defer st.mu.Unlock()
 	if st.lib != nil && time.Since(st.checked) < 15*time.Second {
 		return st.lib, nil
+	}
+	if st.lib == nil {
+		g.srv.haveNames(ctx, g.info().MC)
 	}
 	hash := g.libraryHash()
 	st.checked = time.Now()
@@ -539,7 +575,7 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 	began := time.Now()
 	n := g.info()
 	m := &maker{jars: map[string][]jarSource{}, models: map[string]*model{}, tiles: map[string]int{}, lang: map[string]string{}}
-	l := &library{Version: n.Version, Hash: hash, Blocks: map[string]*blockLook{}, Items: []itemLook{}, Entities: map[string]string{}, Effects: map[string]string{}, Enchants: map[string]string{}, Traits: map[string]string{}, Biomes: map[string]string{}}
+	l := &library{Version: n.Version, Hash: hash, Blocks: map[string]*blockLook{}, Items: []itemLook{}, Entities: map[string]string{}, Folk: map[string]string{}, Effects: map[string]string{}, Enchants: map[string]string{}, Traits: map[string]string{}, Biomes: map[string]string{}}
 	l.Vanilla = isFile(g.srv.clientJar(n.MC))
 	jars, closeAll, err := g.openSources(ctx, "assets/")
 	if err != nil {
@@ -639,6 +675,10 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 			}
 			continue
 		}
+		if x, ok := strings.CutPrefix(k, "entity.minecraft.villager."); ok && x != "none" {
+			l.Folk[v] = x
+			continue
+		}
 		p := strings.SplitN(k, ".", 3)
 		if len(p) != 3 || strings.Contains(p[2], ".") {
 			continue
@@ -659,6 +699,9 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 		return nil, err
 	}
 	if err := keepClothes(jars, dir); err != nil {
+		return nil, err
+	}
+	if err := g.makeCreatures(ctx, m, jars, l, dir); err != nil {
 		return nil, err
 	}
 	for i, p := range m.pages {
@@ -815,5 +858,9 @@ func (s *server) fetchClient(ctx context.Context, mc string) error {
 		s.pictureMu.Unlock()
 	}
 	step(func(j *pictureJob) { j.Whole = v.Downloads.Client.Size })
-	return s.download(ctx, v.Downloads.Client.URL, s.clientJar(mc), "sha1", v.Downloads.Client.SHA1, func(k int64) { step(func(j *pictureJob) { j.Done += k }) })
+	if err := s.download(ctx, v.Downloads.Client.URL, s.clientJar(mc), "sha1", v.Downloads.Client.SHA1, func(k int64) { step(func(j *pictureJob) { j.Done += k }) }); err != nil {
+		return err
+	}
+	s.haveNames(ctx, mc)
+	return nil
 }

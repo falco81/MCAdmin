@@ -120,7 +120,10 @@ type Game struct {
 	maps  worldMap
 	lib   libraryState
 	book  recipeState
-	mods  modShelf
+	shelf shapeShelf
+
+	accessMu sync.Mutex // lists of operators and the whitelist, see access.go
+	mods     modShelf
 }
 
 type answer struct {

@@ -52,6 +52,25 @@ precision highp float; in vec3 place; in vec2 at; in float tone; uniform mat4 ey
 `#version 300 es
 precision mediump float; in vec2 uv; in float shade; uniform sampler2D skin; uniform vec3 light; out vec4 result; void main() { vec4 c = texture(skin, uv); if (c.a < 0.1) discard; result = vec4(c.rgb * light * shade, 1.0); }`];
 
+const CREATURE_MODELS = {of: '', models: new Map()};
+/** Triangles of boxes of one part: place, place in the picture, shade. Corners go as in the game. */
+function figureBoxes(l, w, hh) {
+  const out = []; for (const b of l || []) {
+    const g = b.g || [0, 0, 0], [W, H, D] = b.s, [u, v] = b.t; let x0 = b.a[0] - g[0], x1 = b.a[0] + W + g[0]; const y0 = b.a[1] - g[1], y1 = b.a[1] + H + g[1], z0 = b.a[2] - g[2], z1 = b.a[2] + D + g[2]; if (b.m) [x0, x1] = [x1, x0];
+    const c = [[x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [x0, y0, z0]];
+    for (const [name, n, tone, a, e, r, s] of [['up', [4, 3, 7, 0], 1, u + D, v, u + D + W, v + D], ['down', [1, 2, 6, 5], 0.5, u + D + W, v + D, u + D + 2 * W, v], ['east', [7, 3, 6, 2], 0.68, u, v + D, u + D, v + D + H], ['north', [0, 7, 2, 1], 0.92, u + D, v + D, u + D + W, v + D + H], ['west', [4, 0, 1, 5], 0.68, u + D + W, v + D, u + 2 * D + W, v + D + H], ['south', [3, 4, 5, 6], 0.8, u + 2 * D + W, v + D, u + 2 * D + 2 * W, v + D + H]]) {
+      let q = [a, e, r, s]; if (b.f) { const f = b.f[name]; if (!f) continue; q = name === 'up' || name === 'down' ? [f[0] + f[2], f[1] + f[3], f[0], f[1]] : [f[0], f[1], f[0] + f[2], f[1] + f[3]]; }
+      const t_ = [[q[2], q[1]], [q[0], q[1]], [q[0], q[3]], [q[2], q[3]]]; for (const i of [0, 1, 2, 0, 2, 3]) out.push(...c[n[i]], t_[i][0] / w, t_[i][1] / hh, tone);
+    }
+  } return out;
+}
+function creatureModel(kind) {
+  const l = library(), of = S.at + '/' + (l ? l.hash : ''); if (CREATURE_MODELS.of !== of) { CREATURE_MODELS.of = of; CREATURE_MODELS.models = new Map(); } if (CREATURE_MODELS.models.has(kind)) return CREATURE_MODELS.models.get(kind); CREATURE_MODELS.models.set(kind, null); if (!l) return null;
+  const ready = (f) => { const each = (p) => { p.g = figureBoxes(p.b, f.w, f.h); const n = (p.n || '').toLowerCase(); p.sway = /leg|foot/.test(n) && !/upper|lower|_tip/.test(n) ? (/(right.*hind|hind.*right|back.*right|right.*back|left.*front|front.*left)/.test(n) ? 1 : /hind|front|back/.test(n) ? -1 : /right|leg[03]$/.test(n) ? 1 : -1) : /arm/.test(n) && !/armor|lower/.test(n) ? (/right/.test(n) ? -0.7 : 0.7) : 0; (p.k || []).forEach(each); }; f.parts.forEach(each); if (f.more) ready(f.more); return f; };
+  fetch(`api/server/${S.at}/world/creature/${kind.replace(':', '+')}.json?${l.hash}`).then((r) => (r.ok ? r.json() : null)).then((f) => { if (f && CREATURE_MODELS.of === of) CREATURE_MODELS.models.set(kind, ready(f)); }).catch(() => { setTimeout(() => CREATURE_MODELS.models.delete(kind), 5000); }); return null;
+}
+const thingIds = () => { const l = library(); if (!l) return new Map(); if (!l.byName) l.byName = new Map(l.items.map((i) => [i.n, i.id])); return l.byName; };
+
 /** Draws players into the world of the walk. */
 class Figures {
   constructor(walk) { this.walk = walk; this.gl = walk.gl; this.look = walk.program(SKIN_SHADER, ['place', 'at', 'tone']); this.tex = new Map(); this.buffer = this.gl.createBuffer(); this.jobs = []; }
@@ -67,16 +86,36 @@ class Figures {
     for (const p of Object.values(parts)) { put(body, p, old && p.old || p.uv, 0, old && p.left, tall); if (!old || p === parts.head) put(body, p, p.over, p === parts.head ? 0.5 : 0.25, false, tall); } this.jobs.push([this.texture(skin.img, skin.img.src), body, null]);
     const worn = wornBy(name), full = bodyParts(false); for (const [slot_, names] of Object.entries(CLOTHES)) { const v = worn[slot_], pic = v && clothesOf(v.id, +slot_); if (!pic) continue; const out = [], h_ = pic.img.height / pic.img.width * 64; for (const n of names) { const p = full[n]; put(out, p, p.old || p.uv, +slot_ === 101 ? 0.5 : +slot_ === 100 ? 0.9 : 1, p.left, h_); } this.jobs.push([this.texture(pic.img, pic.img.src), out, /:leather_/.test(v.id) ? LEATHER : null]); }
     for (const [id, p] of [[held, parts.armR], [(worn[150] || {}).id, parts.armL]]) if (id && itemById(blockName(id))) {
-      const key = 'item:' + blockName(id), kept = this.items || (this.items = new Map()), i = kept.get(key) || {n: 0, at: 0}, now = performance.now(); if (!i.n || i.n < 4 && now - i.at > 900) { const c = h('canvas', {width: 32, height: 32}); drawItem(c.getContext('2d'), blockName(id), 0, 0, 32); this.texture(c, key, true); i.n++; i.at = now; kept.set(key, i); }
-      const q = pose(p), r = p.at[0] + p.size[0] / 2, out = [], c = [[r, 17, 0], [r, 7, 0], [r, 7, 11], [r, 17, 11]], t_ = [[1, 0], [1, 1], [0, 1], [0, 0]]; for (const n of [0, 1, 2, 0, 2, 3]) out.push(...q(...c[n]), ...t_[n], 0.95); this.jobs.push([this.tex.get(key), out, null]);
+      const q = pose(p), r = p.at[0] + p.size[0] / 2, out = [], c = [[r, 17, 0], [r, 7, 0], [r, 7, 11], [r, 17, 11]], t_ = [[1, 0], [1, 1], [0, 1], [0, 0]]; for (const n of [0, 1, 2, 0, 2, 3]) out.push(...q(...c[n]), ...t_[n], 0.95); this.jobs.push([this.thing(blockName(id)), out, null]);
     }
     return true;
   }
+  /** The picture of a thing, drawn again until all its parts have come. */
+  thing(id) {
+    const key = 'item:' + id, kept = this.items || (this.items = new Map()), i = kept.get(key) || {n: 0, at: 0}, now = performance.now(); if (!i.n || i.n < 4 && now - i.at > 900) { const c = h('canvas', {width: 32, height: 32}); drawItem(c.getContext('2d'), id, 0, 0, 32); this.texture(c, key, true); i.n++; i.at = now; kept.set(key, i); } return this.tex.get(key);
+  }
+  /** A thing on the ground turns around. */
+  lying(id, [x, y, z], eye) { const a = performance.now() / 900, c = Math.cos(a) * 0.22, s = Math.sin(a) * 0.22, out = [], q = [[-1, 0.5], [-1, 0.06], [1, 0.06], [1, 0.5]], t_ = [[0, 0], [0, 1], [1, 1], [1, 0]]; for (const n of [0, 1, 2, 0, 2, 3]) out.push(x + q[n][0] * c - eye[0], y + q[n][1] - eye[1], z + q[n][0] * s - eye[2], ...t_[n], 0.95); this.jobs.push([this.thing(id), out, null]); }
+  /** A creature by its real model. False when there is none, or not yet. */
+  creature(n, [x, y, z], way, moving, eye, tint) {
+    const l = library(), kind = kindOfCreature(n) || (l && l.folk && l.folk[n.name] ? 'minecraft:villager' : ''); if (!kind) return false; const f = creatureModel(kind); if (!f) return false; const sn = Math.sin(way), cs = Math.cos(way), swing = moving ? Math.sin(performance.now() / 130) * 0.6 : 0;
+    const layer = (m, pics) => {
+      const k = m.scale / 16, ready = pics.map((p) => skinPicture(`api/server/${S.at}/world/creature/${p}?${l.hash}`)).filter((p) => p.ok); if (!ready.length) return false; const out = [];
+      const part = (p, M) => {
+        const a = p.p, s = p.s || [1, 1, 1]; let [rx, ry, rz] = p.r || [0, 0, 0]; if (swing && p.sway) rx += p.sway * swing; let R = M; const T = [M[0] * a[0] + M[1] * a[1] + M[2] * a[2] + M[3], M[4] * a[0] + M[5] * a[1] + M[6] * a[2] + M[7], M[8] * a[0] + M[9] * a[1] + M[10] * a[2] + M[11]];
+        const sx = Math.sin(rx), cx = Math.cos(rx), sy = Math.sin(ry), cy = Math.cos(ry), sz = Math.sin(rz), cz = Math.cos(rz), Q = [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx, sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx, -sy, cy * sx, cy * cx]; R = []; for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) R.push((M[i * 4] * Q[j] + M[i * 4 + 1] * Q[3 + j] + M[i * 4 + 2] * Q[6 + j]) * s[j]); R.push(T[i]); }
+        const g = p.g; for (let i = 0; i < g.length; i += 6) out.push(R[0] * g[i] + R[1] * g[i + 1] + R[2] * g[i + 2] + R[3], R[4] * g[i] + R[5] * g[i + 1] + R[6] * g[i + 2] + R[7], R[8] * g[i] + R[9] * g[i + 1] + R[10] * g[i + 2] + R[11], g[i + 3], g[i + 4], g[i + 5]); for (const q of p.k || []) part(q, R);
+      };
+      // In the model x goes to the left of who looks at it, y down and the face looks against z.
+      const M = [cs * k, 0, -sn * k, x - eye[0], 0, -k, 0, y + 24.016 * k - eye[1], -sn * k, 0, -cs * k, z - eye[2]]; for (const p of m.parts) part(p, M); for (const p of ready) this.jobs.push([this.texture(p.img, p.img.src), out, tint]); return true;
+    };
+    const job = l.folk && l.folk[n.name]; if (!layer(f, job ? [...f.pics, `minecraft+entity~villager~profession~${job}.png`] : f.pics)) return false; if (f.more) layer(f.more, f.more.pics); return true;
+  }
   draw(view, light) {
-    if (!this.jobs.length) return; const gl = this.gl; gl.useProgram(this.look.p); gl.uniformMatrix4fv(this.look.u.eye, false, view); gl.uniform1i(this.look.u.skin, 1); gl.activeTexture(gl.TEXTURE1); gl.disable(gl.CULL_FACE); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+    if (!this.jobs.length) return; const gl = this.gl; gl.useProgram(this.look.p); gl.uniformMatrix4fv(this.look.u.eye, false, view); gl.uniform1i(this.look.u.skin, 1); gl.activeTexture(gl.TEXTURE1); gl.disable(gl.CULL_FACE); gl.depthFunc(gl.LEQUAL); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i); gl.disableVertexAttribArray(3); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 12); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 24, 20);
     for (const [tex, pts, tint] of this.jobs) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform3f(this.look.u.light, ...(tint || [1, 1, 1]).map((v) => v * light)); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STREAM_DRAW); gl.drawArrays(gl.TRIANGLES, 0, pts.length / 6); }
-    gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.enable(gl.CULL_FACE); this.jobs = [];
+    gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.enable(gl.CULL_FACE); gl.depthFunc(gl.LESS); this.jobs = [];
   }
 }
 

@@ -42,7 +42,7 @@ function lookOf(id) {
   if (b && !v.none && !v.plant && !liquid) { const parts = partsOf(name, p); v.parts = parts === undefined ? (b.k === 2 && b.b ? [b.b] : null) : parts; }
   v.whole = !v.none && !v.plant && !v.liquid && !v.parts; v.solid = v.whole && !v.clear; v.walk = v.none || v.plant || !!v.liquid || /_(button|sign|banner|torch|rail|carpet|pressure_plate)$|:(rail|torch|redstone_wire|tripwire|ladder|vine|lever|snow)$/.test(name);
   if (/(_door|_fence_gate|_trapdoor)$/.test(name) && p.open === 'true') v.walk = true;
-  return STATES.look[id] = v;
+  STATES.look[id] = v; if (v.solid && typeof shapeOf === 'function') shapeOf(v); return v;
 }
 const guessed = (name) => { let n = 7; for (const c of name) n = (n * 31 + c.charCodeAt(0)) >>> 0; return hex(0x505050 + (n & 0x3f3f3f)); };
 

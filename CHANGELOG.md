@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 (2026-12-29)
+
+* Operators and the whitelist of the game: page Players, tab Access. A click on a player, in the card or in the menu, makes an
+  operator or adds to the whitelist. It works with a running and a stopped instance, levels are set while it is stopped
+* Real models of blocks in the 3D walk: stairs, fences, chests, beds, signs, plants and blocks of mods, not only cubes
+* Real models of creatures in the 3D walk, those of the game and of mods, with the direction they look and moving legs. They are read
+  from programs of the game and mods without running them, and from files of GeckoLib. Things on the ground look like the things
+* The power Flying of roles and players does not switch to the creative mode, it gives only the ability to fly (NeoForge, since
+  Minecraft 1.21)
+
 ## 1.0.9 (2026-12-29)
 
 * Inventory and items in the 3D walk (key E) in the manner of NEI: a bag with clothes, a figure and seven saved inventories, bags and

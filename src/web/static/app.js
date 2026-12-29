@@ -373,6 +373,7 @@ async function loadView() {
     servers: loadServers, world: loadWorld, map: null, live: null, players: loadPlayers, settings: loadSettings, chat: loadChat, quick: loadChat, console: loadConsole, worlds: loadWorlds, ticks: () => Promise.all([loadTicks(), loadOptimize(), loadMods().catch(() => {}), loadLibrary().catch(() => {})]), overview: loadSettings, mods: loadMods, files: loadFiles,
     admins: async () => { S.admins = await api('admins'); }, records: loadRecords, updates: loadUpdate, backups: loadBackups, status: loadStatus, messages: loadMessages, rules: loadRules
   }[v];
+  if (v !== 'players') loadAccess().catch(() => {}); // menus of players tell who is an operator
   if (!need) return;
   await need();
   if (S.view === v && S.at === at) refreshView();
@@ -510,7 +511,7 @@ const players = {
 };
 const bareAddress = (ip) => (ip || '').replace(/^\[?(.*?)\]?:\d+$/, '$1');
 const playerItems = (p) => [p.name, [t('write'), () => players.write(p)], [t('pl_open'), () => pickPerson(p.name.toLowerCase())], [t('watch_live'), () => watchAt(p.x, p.y, p.name, p.dim, p.h)], [t('show_on_map'), () => showOnMap(p.x, p.y, p.dim)], [t('inventory'), () => players.inventory(p)], [t('nbt_all') + '…', () => openPlayerData(p.name)], null,
-  [t('give'), () => players.give(p)], [t('heal'), () => doAction('heal', {...who(p), value: Math.max(1, p.lifeMax)}, 'healed')], [t('buff_give'), () => players.buff(p)], [t('teleport'), () => players.teleport(p)], [t('level_set'), () => players.level(p)], ...GAME_MODES.filter((m) => m !== p.mode).map((m) => [t('gm_to', t('gm_' + m)), () => players.mode(p, m)]), [t('copy_address'), () => copyText(bareAddress(p.ip))], null,
+  [t('give'), () => players.give(p)], [t('heal'), () => doAction('heal', {...who(p), value: Math.max(1, p.lifeMax)}, 'healed')], [t('buff_give'), () => players.buff(p)], [t('teleport'), () => players.teleport(p)], [t('level_set'), () => players.level(p)], ...GAME_MODES.filter((m) => m !== p.mode).map((m) => [t('gm_to', t('gm_' + m)), () => players.mode(p, m)]), [t('copy_address'), () => copyText(bareAddress(p.ip))], null, ...accessItems(p.name, S.at),
   [t('kill_player'), () => players.kill(p), 'bad'], [t('kick'), () => players.kick(p), 'bad'], [t('ban'), () => players.ban(p), 'bad']];
 
 /* ---- chat ---- */

@@ -39,6 +39,8 @@ type server struct {
 
 	javaMu     sync.Mutex
 	pictureMu  sync.Mutex
+	namesMu    sync.Mutex
+	namesAt    map[string]time.Time // when lists of names were asked for
 	pictureJob pictureJob
 	index      gameIndex
 	ftb        ftbShelf
@@ -124,6 +126,8 @@ func (s *server) routes() http.Handler {
 	m.HandleFunc("GET "+at+"world/library", s.on(s.getLibrary))
 	m.HandleFunc("GET "+at+"world/skin", s.on(s.getSkin))
 	m.HandleFunc("GET "+at+"world/clothes/{name}", s.on(s.getClothes))
+	m.HandleFunc("POST "+at+"world/shapes", s.on(s.postShapes))
+	m.HandleFunc("GET "+at+"world/creature/{name}", s.on(s.getCreature))
 	m.HandleFunc("GET "+at+"world/claims", s.on(s.getClaims))
 	m.HandleFunc("GET "+at+"world/recipes", s.on(s.getRecipes))
 	m.HandleFunc("GET "+at+"world/tagged", s.on(s.getTagged))
@@ -179,6 +183,8 @@ func (s *server) routes() http.Handler {
 	m.HandleFunc("POST /api/sync", s.auth(s.postSync))
 	m.HandleFunc("POST /api/copy", s.auth(s.postCopy))
 	m.HandleFunc("GET /api/players", s.auth(s.getPlayers))
+	m.HandleFunc("GET /api/players/access", s.auth(s.getAccess))
+	m.HandleFunc("POST /api/players/access", s.auth(s.postAccess))
 	m.HandleFunc("GET /api/players/one", s.auth(s.getPlayer))
 	m.HandleFunc("GET /api/players/search", s.auth(s.getSearch))
 	m.HandleFunc("GET /api/players/record", s.auth(s.getRecord))

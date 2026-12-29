@@ -355,7 +355,7 @@ var bossLife = map[string]int{"minecraft:ender_dragon": 200, "minecraft:wither":
 
 // bridgeBuild is raised with every change of the part that runs beside the game. It changes with a restart of the
 // game only, so administrators are told when an old one still runs.
-const bridgeBuild = "2"
+const bridgeBuild = "3"
 
 // bossLook reads the life of a boss. An answer about a player is not taken: a boss never has such a name.
 func (b *bridge) bossLook(kind string) (life float64, ok bool) {
@@ -435,6 +435,12 @@ func (b *bridge) watch(name string) error {
 	b.mu.Unlock()
 	if p == nil {
 		return nil
+	}
+	b.mu.Lock()
+	still := step == 1 && !slices.Contains(strings.Fields(p.Powers), "fly")
+	b.mu.Unlock()
+	if still { // the player may have lost the power while away
+		b.flight(name, false)
 	}
 	parts := []string{"Health", "Dimension", "SelectedItem.id", "foodLevel", "Health", "playerGameType", "XpLevel", "UUID"}
 	todo := []string{parts[step%len(parts)]}
@@ -1088,7 +1094,7 @@ func (b *bridge) givePowers(p *body, want string) error {
 			continue
 		}
 		if k == "fly" {
-			b.work.run("gamemode survival " + p.Name)
+			b.flight(p.Name, false)
 		}
 		for _, e := range powerEffects[k] {
 			b.work.run("effect clear " + p.Name + " minecraft:" + e[0])
@@ -1096,13 +1102,19 @@ func (b *bridge) givePowers(p *body, want string) error {
 	}
 	for _, k := range list {
 		if k == "fly" && !slices.Contains(had, k) {
-			if _, err := b.do("gamemode creative " + p.Name); err != nil {
-				return err
-			}
+			b.flight(p.Name, true)
 		}
 	}
 	b.renew(p)
 	return nil
+}
+
+// flight lets a player fly in any game mode. NeoForge has an attribute for it. The game itself allows flying only
+// together with another game mode, which must stay as it is, so nothing happens elsewhere.
+func (b *bridge) flight(name string, on bool) {
+	if b.since("1.21") {
+		b.work.run("attribute " + name + " neoforge:creative_flight base set " + map[bool]string{true: "1", false: "0"}[on])
+	}
 }
 
 func (b *bridge) renew(p *body) {
@@ -1170,6 +1182,7 @@ type creature struct {
 	H    float64 `json:"h"`
 	Y    float64 `json:"y"`
 	Life int     `json:"life,omitempty"`
+	Way  float64 `json:"way"` // degrees as the game counts them
 }
 
 var entityWord = regexp.MustCompile(`(.+?) has the following entity data: (\[[^\]]*\]|-?[\d.]+[a-zA-Z]?)`)
@@ -1196,6 +1209,10 @@ func (b *bridge) creatures(c *rcon, dim, who, kind string) ([]creature, error) {
 	if err != nil {
 		return nil, err
 	}
+	ways, err := b.near(c, dim, who, "Rotation[0]")
+	if err != nil {
+		return nil, err
+	}
 	out := []creature{}
 	for i, p := range at {
 		v, _, err := parseSNBT(p[1])
@@ -1208,6 +1225,11 @@ func (b *bridge) creatures(c *rcon, dim, who, kind string) ([]creature, error) {
 			if u, _, err := parseSNBT(ids[i][1]); err == nil {
 				n, _ := u.([]any)
 				x.ID = uuidOf(n)
+			}
+		}
+		if len(ways) == len(at) && ways[i][0] == p[0] {
+			if v, _, err := parseSNBT(ways[i][1]); err == nil && isNumber(v) {
+				x.Way = math.Round(asFloat(v))
 			}
 		}
 		out = append(out, x)

@@ -83,7 +83,7 @@ func (s *server) request(ctx context.Context, method, addr string, body io.Reade
 		res.Body.Close()
 		if strings.HasPrefix(addr, curseAPI) && (res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusUnauthorized) {
 			log.Printf("CurseForge refused the key of %d characters: %s, server %q, %s", len(r.Header.Get("x-api-key")), refusalText(res, b), res.Header.Get("Server"), r.URL.Path) // never the key itself
-			return nil, updateFail("curse_refused", errors.New(refusalText(res, b))) // what it says tells a wrong key from a blocked address
+			return nil, updateFail("curse_refused", errors.New(refusalText(res, b)))                                                                                                // what it says tells a wrong key from a blocked address
 		}
 		return nil, updateFail("source_unreachable", fmt.Errorf("%s: %s", r.URL.Host, res.Status))
 	}
@@ -207,7 +207,10 @@ type mojangFile struct {
 type mojangGame struct {
 	ID          string
 	JavaVersion struct{ MajorVersion int }
-	Downloads   struct{ Client, Server mojangFile }
+	Downloads   struct {
+		Client, Server mojangFile
+		Names          mojangFile `json:"client_mappings"`
+	}
 }
 
 type gameEntry struct {

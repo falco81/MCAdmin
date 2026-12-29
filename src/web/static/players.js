@@ -29,8 +29,8 @@ const face = (p, big) => h('span', {class: 'face' + (big ? ' big' : '') + (p.her
 
 async function loadPlayers() {
   const q = new URLSearchParams(); if (S.peopleFind.trim()) q.set('find', S.peopleFind.trim()); if (S.peopleAt) q.set('server', S.peopleAt);
-  const [people, bans, roles] = await Promise.all([api('players?' + q), api('bans'), api('players/tags')]);
-  Object.assign(S, {people, bans, roles});
+  const [people, bans, roles, access] = await Promise.all([api('players?' + q), api('bans'), api('players/tags'), api('players/access')]);
+  Object.assign(S, {people, bans, roles, access});
   if (S.person && !personOf(S.person) && !S.personPicked) S.person = S.personData = null;
   if (!S.person) { const first = shownPeople()[0]; S.person = first ? first.key : null; }
   if (S.peopleTab === 'people' && S.person) await loadPerson();
@@ -129,7 +129,7 @@ const there = (on, fn) => async () => { if (on[0].id !== S.at) { S.at = on[0].id
 function personItems(p) {
   const on = onlineAs(p.key), ip = S.personData && S.personData.player.key === p.key ? S.personData.ips[0] : '';
   return [p.name, ...(on ? [[t('write'), there(on, players.write)], [t('watch_live'), there(on, (x) => watchAt(x.x, x.y, x.name, x.dim, x.h))], [t('show_on_map'), there(on, (x) => showOnMap(x.x, x.y, x.dim))], [t('inventory'), there(on, players.inventory)], [t('give'), there(on, players.give)], [t('teleport'), there(on, players.teleport)], null] : []),
-    [t('role_set'), () => setRole(p)], [t('powers'), () => setPowers(p)], (p.warnings || []).length ? [t('warn_reset_all'), resetWarnings({key: p.key})] : false, [t('note_edit'), () => editNote(p)], [t('record_file'), () => personFile(p)], null, on ? [t('kick'), there(on, players.kick), 'bad'] : false, [t('ban'), () => banForm({name: p.name, ip}), 'bad'], [t('forget'), () => forgetPerson(p), 'bad']];
+    [t('role_set'), () => setRole(p)], [t('powers'), () => setPowers(p)], (p.warnings || []).length ? [t('warn_reset_all'), resetWarnings({key: p.key})] : false, ...S.servers.slice(0, 4).flatMap((s) => accessItems(p.name, s.id, S.servers.length > 1 ? ` (${s.name})` : '')), [t('note_edit'), () => editNote(p)], [t('record_file'), () => personFile(p)], null, on ? [t('kick'), there(on, players.kick), 'bad'] : false, [t('ban'), () => banForm({name: p.name, ip}), 'bad'], [t('forget'), () => forgetPerson(p), 'bad']];
 }
 
 /* ---- list ---- */
@@ -143,7 +143,7 @@ function peopleList() {
   const mark = (p) => { const w = worstWarning(p); return w ? h('span', {class: 'tag bad', title: t('grn_' + w.rule) + ' · ' + serverName(w.server)}, `! ${w.count} / ${w.allowed}`) : null; };
   const row = (p) => h('li', {}, h('button', {type: 'button', class: 'person', 'aria-pressed': String(p.key === S.person), 'data-focus': 'person-' + p.key, onclick: act(() => pickPerson(p.key)), oncontextmenu: contextMenu(() => personItems(p))}, face(p),
     h('span', {class: 'who'}, h('span', {class: 'line'}, h('b', {}, p.name), bansOf(p.key).length ? h('span', {class: 'tag bad'}, t('is_banned')) : null, mark(p)), h('span', {class: 'soft hint'}, p.here.length ? p.here.map(serverName).join(', ') : t('last_seen', ago(p.seen)), p.lines ? ' · ' + t('lines_n', num(p.lines)) : '')),
-    h('span', {class: 'side'}, roleTag(p.role), h('span', {class: 'soft hint'}, duration(p.played)))));
+    h('span', {class: 'side'}, roleTag(p.role), S.servers.some((s) => hasAccess('op', p.name, s.id)) ? h('span', {class: 'tag admin'}, 'OP') : null, h('span', {class: 'soft hint'}, duration(p.played)))));
   const rows = () => { const l = shownPeople(); return h('div', {id: 'people-list-box'}, l.length ? h('ul', {class: 'people-list', id: 'people-list'}, l.slice(0, limit).map(row), l.length > limit ? h('li', {class: 'empty'}, button(t('show_all', num(l.length)), () => { S.shown.people = 1e9; drawView(); }, 'small')) : null) : h('div', {class: 'empty'}, t(S.peopleFind || S.peopleWho !== 'all' || S.peopleAt ? 'people_not_found' : 'people_none'))); };
   return h('section', {class: 'sheet people'}, h('div', {class: 'people-top'}, find, S.servers.length > 1 ? choose(S.peopleAt, [['', t('all_servers')], ...S.servers.map((s) => [s.id, s.name])], (v) => { S.peopleAt = v; act(async () => { await loadPlayers(); drawView(); })(); }, {'aria-label': t('server'), 'data-focus': 'peopleat'}) : null,
     h('div', {class: 'chips'}, ['all', 'online', 'warned', ...withRole, 'note'].map((k) => h('button', {type: 'button', class: 'chip', 'aria-pressed': String(S.peopleWho === k), 'data-focus': 'who-' + k, onclick: () => { S.peopleWho = k; drawView(); }}, withRole.includes(k) ? roleName(k) : t('who_' + k), h('span', {class: 'soft'}, num(count[k])))))), rows(list));
@@ -190,6 +190,7 @@ function personCard() {
     need ? [h('dt', {}, t('role_places')), h('dd', {class: 'row'}, d.places.length ? d.places.map((ip) => h('span', {class: 'tag good'}, ip)) : h('span', {class: 'bad-text'}, t('role_asleep')), on && !d.places.includes(bareAddress(on[1].ip)) ? button(t('role_confirm', bareAddress(on[1].ip)), act(() => postPeople({action: 'role', key: p.key, role: p.role, places: [...d.places, bareAddress(on[1].ip)].slice(-10)}, 'saved')), 'small go', {'data-focus': 'roleip'}) : null)] : null,
     full && d.ips.length ? [h('dt', {}, t('addresses')), h('dd', {class: 'row'}, d.ips.map((ip) => h('button', {type: 'button', class: 'chip', onclick: (e) => popup(e, [ip, [t('copy_address'), () => copyText(ip)], [t('ban'), () => banForm({name: '', ip}), 'bad']])}, ip)))] : null,
     full && d.also.length ? [h('dt', {}, t('same_address')), h('dd', {class: 'row'}, d.also.map((n) => h('button', {type: 'button', class: 'chip', onclick: act(() => pickPerson(n.toLowerCase()))}, n)))] : null,
+    S.access ? [h('dt', {}, t('access')), h('dd', {class: 'stack tight'}, S.servers.filter((s) => S.access[s.id]).map((s) => h('div', {class: 'chips', style: {alignItems: 'center'}}, S.servers.length > 1 ? h('span', {class: 'soft'}, s.name) : null, ['op', 'white'].map((kind) => { const has = hasAccess(kind, p.name, s.id); return h('button', {type: 'button', class: 'chip', 'aria-pressed': String(has), 'data-focus': 'acc-' + kind + s.id, onclick: act(() => setAccess(kind, p.name, !has, s.id))}, t(kind === 'op' ? 'access_op' : 'access_white')); }))))] : null,
     h('dt', {}, t('note')), h('dd', {class: 'row'}, h('span', {class: 'note-text' + (p.note ? '' : ' soft')}, p.note || t('no_note')), button(t('edit'), act(() => editNote(p)), 'small', {'data-focus': 'pn'})))),
   !full ? h('section', {class: 'sheet'}, h('div', {class: 'empty'}, t('loading'))) : panel([t('history'), segment(S.personShow, [['chat', t('show_chat')], ['visits', t('visits')]], (v) => { S.personShow = v; drawView(); })],
     S.personShow === 'visits' ? (d.visits.length ? h('div', {class: 'timeline'}, dayGroups(d.visits, (v) => v.started, visitLine)) : h('div', {class: 'empty'}, t('nothing_there')))
@@ -212,6 +213,24 @@ function storage() {
   const part = (title, help, control) => h('div', {class: 'store-part'}, h('div', {class: 'grow'}, h('b', {}, t(title)), h('div', {class: 'soft'}, help)), control);
   const keep = choose(d.days, [...new Set([7, 30, 90, 180, 365, 730, 0, d.days])].map((n) => [n, n ? spell(n, 'day') : t('for_ever')]), (v) => act(async () => { const n = +v; if (n && (!d.days || n < d.days) && !await sure(t('keep_title'), t('keep_help', spell(n, 'day')), t('save'))) { drawView(); return; } await postPeople({action: 'days', days: n}, 'saved'); })(), {'aria-label': t('keep'), 'data-focus': 'keep'});
   return h('div', {class: 'stack'}, panel([t('storage')], part('stored', t('stored_n', num(d.players), num(d.visits), num(d.lines)), null), part('keep', t('keep_about'), keep)), panel([t('what_kept')], h('ul', {class: 'pad plain-list what'}, ['what_1', 'what_2', 'what_3'].map((k) => h('li', {}, t(k))))));
+}
+/* ---- operators and the whitelist of the game ---- */
+const loadAccess = async () => { S.access = await api('players/access'); };
+const hasAccess = (kind, name, at) => { const a = S.access && S.access[at]; return !!a && (kind === 'op' ? a.ops : a.white).some((e) => e.name.toLowerCase() === name.toLowerCase()); };
+async function setAccess(kind, name, on, at, level = 0) {
+  if (kind === 'op' && on && !level && !await sure(t('access_make_title', name), t(S.access && S.access[at] && S.access[at].verified ? 'access_make_safe' : 'access_make_help'), t('access_make'))) return;
+  const v = await api('players/access', {server: at, kind, name, on, level}); (S.access = S.access || {})[at] = v; toast(t(on ? 'access_added' : 'access_removed', name)); if (S.view === 'players') drawView();
+}
+const accessItems = (name, at, where = '') => [['op', 'access_make', 'access_unmake'], ['white', 'access_let', 'access_unlet']].map(([kind, yes, no]) => { const has = hasAccess(kind, name, at); return [t(has ? no : yes) + where, act(() => setAccess(kind, name, !has, at))]; });
+function accessPage() {
+  const at = S.accessAt && S.servers.some((s) => s.id === S.accessAt) ? S.accessAt : S.at, a = S.access && S.access[at]; if (!a) return h('div', {class: 'empty'}, t('loading'));
+  const add = (kind) => { const key = 'access-' + kind, input = draft(key, {placeholder: t('access_add_ph'), 'aria-label': t('access_add_ph'), maxlength: '32', autocomplete: 'off', spellcheck: 'false', list: 'access-known'}); return h('form', {class: 'row pad', onsubmit: act(async (e) => { e.preventDefault(); const name = input.value.trim(); if (!name) return; if (!hasAccess(kind, name, at)) { await setAccess(kind, name, true, at); if (!hasAccess(kind, name, at)) return; } S.drafts[key] = ''; drawView(); })}, input, h('button', {class: 'btn go'}, t('add'))); };
+  const who_ = (e) => (personOf(e.name.toLowerCase()) ? button(e.name, act(() => pickPerson(e.name.toLowerCase())), 'small') : h('b', {}, e.name));
+  const list = (kind, l) => (l.length ? h('div', {class: 'table'}, h('table', {}, h('tbody', {}, l.map((e) => h('tr', {}, h('td', {}, who_(e)), kind === 'op' ? h('td', {}, a.online ? t('access_l' + (e.level || 4)) : choose(e.level || 4, [1, 2, 3, 4].map((n) => [n, t('access_l' + n)]), (v) => act(() => setAccess('op', e.name, true, at, +v))(), {'aria-label': t('access_level')})) : null, h('td', {class: 'num'}, button(t('remove'), act(() => setAccess(kind, e.name, false, at)), 'small bad', {'data-focus': 'accdel-' + kind + e.name}))))))) : h('div', {class: 'empty'}, t('access_none_' + kind)));
+  const turn = (key, label, value, help) => h('label', {class: 'check-line pad'}, h('input', {type: 'checkbox', checked: value, 'data-focus': key, onchange: act(async (e) => { try { const r = await api(`server/${at}/settings`, {key, value: String(e.target.checked)}); toast(t(r.restart ? 'saved_restart' : 'saved')); } finally { await loadAccess(); drawView(); } })}), h('span', {}, h('b', {}, t(label)), help ? h('span', {class: 'soft hint block'}, t(help)) : null));
+  return h('div', {class: 'stack'}, S.servers.length > 1 ? h('div', {}, choose(at, S.servers.map((s) => [s.id, s.name]), (v) => { S.accessAt = v; drawView(); }, {'aria-label': t('server')})) : null, h('datalist', {id: 'access-known'}, (S.people || []).map((p) => h('option', {value: p.name}))),
+    panel([t('access_ops')], h('p', {class: 'pad soft'}, t('access_ops_help'), a.online ? h('span', {class: 'hint block'}, t('access_level_help')) : null), add('op'), list('op', a.ops)),
+    panel([t('access_white')], h('p', {class: 'pad soft'}, t('access_white_help')), turn('white-list', 'access_on', a.on), turn('enforce-whitelist', 'access_enforce', a.enforce, 'access_enforce_help'), a.on && !a.white.length ? h('div', {class: 'note'}, t('access_empty')) : null, add('white'), list('white', a.white)));
 }
 /* ---- roles, their powers and tags in the game ---- */
 const ROLE_TAGS = {serveradmin: ['[Admin]', '[A]', '«Admin»', '«A»', '(Admin)', '[Boss]', '[Owner]'], moderator: ['[Mod]', '[M]', '«Mod»', '«M»', '(Mod)', '[Staff]', '[Helper]'], trusted: ['[VIP]', '[V]', '«VIP»', '«V»', '(VIP)', '[+]', '[*]']};
@@ -257,8 +276,8 @@ function tagEditor(role, d) {
 PAGES.players = () => {
   const list = $('people-list'), at = list ? list.scrollTop : 0;
   const tab = (v) => { S.peopleTab = v; drawView(); loadView().catch(report); };
-  const top = header(t('players'), segment(S.peopleTab, [['people', t('people')], ['search', t('search_tab')], ['roles', t('roles')], ['bans', t('bans')], ['storage', t('storage')]], tab));
+  const top = header(t('players'), segment(S.peopleTab, [['people', t('people')], ['search', t('search_tab')], ['roles', t('roles')], ['access', t('access')], ['bans', t('bans')], ['storage', t('storage')]], tab));
   if (!S.people) return [top, h('div', {class: 'empty'}, t('loading'))];
   if (S.peopleTab === 'people') setTimeout(() => { const l = $('people-list'); if (l) l.scrollTop = at; });
-  return [top, S.peopleTab === 'roles' ? rolesPage() : S.peopleTab === 'search' ? chatSearch() : S.peopleTab === 'bans' ? banList() : S.peopleTab === 'storage' ? storage() : h('div', {class: 'people-split' + (S.personPicked ? ' picked' : '')}, peopleList(), personCard())];
+  return [top, S.peopleTab === 'roles' ? rolesPage() : S.peopleTab === 'search' ? chatSearch() : S.peopleTab === 'access' ? accessPage() : S.peopleTab === 'bans' ? banList() : S.peopleTab === 'storage' ? storage() : h('div', {class: 'people-split' + (S.personPicked ? ' picked' : '')}, peopleList(), personCard())];
 };
