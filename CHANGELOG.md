@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.8 (2026-12-29)
+
+* The corner that changes the size of the chat over the live game does not hang alone in the world. It appears together with the
+  edges of the chat when the mouse is over its field or somebody writes
+* Corners that change the size of the chat, the small map and the search do not take the looks of the top bar of the page
+
 ## 1.0.7 (2026-12-29)
 
 * Copying of settings between instances includes rules of the world (gamerules), also those of mods. A running game gets them at

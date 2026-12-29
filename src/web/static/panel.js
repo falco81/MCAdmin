@@ -47,7 +47,7 @@ function sizable(el, name, corner, least, label) {
   const apply = () => { for (const [i, v] of ['--w', '--h'].entries()) if (size) el.style.setProperty(v, size[i] + 'px'); else el.style.removeProperty(v); el.classList.toggle('sized', !!size); };
   const keep = () => { try { if (size) localStorage.setItem(key, JSON.stringify(size)); else localStorage.removeItem(key); } catch (e) { /* optional */ } };
   const set = (w, hh) => { const r = el.parentElement; size = [Math.round(Math.max(least[0], Math.min(r.clientWidth - 24, w))), Math.round(Math.max(least[1], Math.min(r.clientHeight - 24, hh)))]; apply(); };
-  const g = h('div', {class: 'corner ' + corner, role: 'separator', tabindex: '0', 'aria-label': label, title: label});
+  const g = h('div', {class: `corner at-${across} at-${down}`, role: 'separator', tabindex: '0', 'aria-label': label, title: label});
   g.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); g.setPointerCapture(e.pointerId); const w = el.offsetWidth, hh = el.offsetHeight, x = e.clientX, y = e.clientY; g.onpointermove = (m) => set(w + (across === 'left' ? x - m.clientX : m.clientX - x), hh + (down === 'top' ? y - m.clientY : m.clientY - y)); };
   g.onpointerup = g.onpointercancel = () => { g.onpointermove = null; keep(); }; g.onclick = (e) => e.stopPropagation();
   g.ondblclick = (e) => { e.stopPropagation(); size = null; apply(); keep(); };

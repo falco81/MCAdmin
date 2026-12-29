@@ -589,14 +589,14 @@ main.full .note{margin:0;border-radius:0}
 /* windows over the game that can be resized */
 .corner{position:absolute;width:20px;height:20px;z-index:3;touch-action:none;pointer-events:auto;opacity:.55}.corner:hover,.corner:focus-visible{opacity:1}
 .corner::after{content:"";position:absolute;inset:4px;border:solid var(--amber);border-width:0}
-.corner.left{left:-3px}.corner.right{right:-3px}.corner.top{top:-3px}.corner.bottom{bottom:-3px}
-.corner.left.bottom{cursor:nesw-resize}.corner.left.bottom::after{border-width:0 0 3px 3px}
-.corner.right.top{cursor:nesw-resize}.corner.right.top::after{border-width:3px 3px 0 0}
-.corner.left.top{cursor:nwse-resize}.corner.left.top::after{border-width:3px 0 0 3px}
+.corner.at-left{left:-3px}.corner.at-right{right:-3px}.corner.at-top{top:-3px}.corner.at-bottom{bottom:-3px}
+.corner.at-left.at-bottom{cursor:nesw-resize}.corner.at-left.at-bottom::after{border-width:0 0 3px 3px}
+.corner.at-right.at-top{cursor:nesw-resize}.corner.at-right.at-top::after{border-width:3px 3px 0 0}
+.corner.at-left.at-top{cursor:nwse-resize}.corner.at-left.at-top::after{border-width:3px 0 0 3px}
 .map.live .finder{width:min(var(--w,460px),calc(100% - 80px));display:flex;flex-direction:column;max-height:min(var(--h,62vh),calc(100% - 24px))}.map.live .finder.sized{height:min(var(--h),calc(100% - 24px))}.map.live .finder[hidden]{display:none}
 .finder>.found{display:flex;flex-direction:column;flex:1;min-height:0;max-height:none;border:0;overflow:hidden}.finder>.found:empty{display:none}.finder .found-list{max-height:none;flex:1;min-height:0}.finder .found-sum{flex:none}
 .map.live .talk{width:min(var(--w,620px),calc(100% - 76px));grid-template-rows:minmax(0,1fr) auto;max-height:calc(100% - 60px)}.map.live .talk.sized{height:min(var(--h),calc(100% - 60px))}
-.talk-lines{max-height:240px}.talk.sized .talk-lines{max-height:none;align-self:end;height:auto;max-height:100%}.talk>.corner{right:0;opacity:.3}.talk:hover>.corner,.talk:focus-within>.corner{opacity:.9}
+.talk-lines{max-height:240px}.talk.sized .talk-lines{max-height:none;align-self:end;height:auto;max-height:100%}.talk>.corner{right:0;opacity:0}.talk:hover>.corner,.talk:focus-within>.corner{opacity:.9}
 .map.live .minimap{width:min(var(--w,240px),calc(100% - 74px));height:min(var(--h,150px),calc(100% - 24px))}.map.live .minimap[hidden]{display:none}.minimap>.corner{left:0;top:0}
 .open>#panel-body .quick .chat{height:max(300px,38cqh)}
 #panel-grip::before{content:"";position:absolute;left:3px;top:50%;width:4px;height:44px;margin-top:-22px;border-radius:3px;background:var(--amber);opacity:.7}
@@ -676,3 +676,5 @@ textarea.editor{border:0!important;border-radius:0!important;background:transpar
 .controls{display:grid;gap:4px}.controls h3{margin:14px 0 4px}.controls h3:first-child{margin-top:0}.control{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;padding:4px 0;border-bottom:1px solid var(--line)}.control-speed{width:52px;text-align:right;font-variant-numeric:tabular-nums}
 .control-key{display:inline-flex;align-items:center}.control-key .btn{min-width:112px;justify-content:center}.control-key .icon:disabled{visibility:hidden}@media (max-width:520px){.control-key .btn{min-width:88px}}
 .control.asked{background:var(--sunk);outline:2px solid var(--amber);outline-offset:4px;border-radius:4px}
+/* The chat has no visible edges. While somebody works with it, they show up, so that its corner belongs to something. */
+.map.live .talk{border-radius:6px}.map.live .talk:hover,.map.live .talk:focus-within,.map.live .talk:has(>.corner:active){background:rgb(10 18 26/.72);box-shadow:0 0 0 1px rgb(255 255 255/.28)}.map.live .talk:focus-within .talk-lines{background:none}
