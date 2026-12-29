@@ -122,6 +122,13 @@ func (s *server) routes() http.Handler {
 	m.HandleFunc("POST "+at+"action", s.on(s.postAction))
 	m.HandleFunc("GET "+at+"world/{what}", s.on(s.getWorld))
 	m.HandleFunc("GET "+at+"world/library", s.on(s.getLibrary))
+	m.HandleFunc("GET "+at+"world/skin", s.on(s.getSkin))
+	m.HandleFunc("GET "+at+"world/clothes/{name}", s.on(s.getClothes))
+	m.HandleFunc("GET "+at+"world/claims", s.on(s.getClaims))
+	m.HandleFunc("GET "+at+"world/recipes", s.on(s.getRecipes))
+	m.HandleFunc("GET "+at+"world/tagged", s.on(s.getTagged))
+	m.HandleFunc("GET "+at+"bag", s.on(s.getBag))
+	m.HandleFunc("POST "+at+"bag", s.on(s.postBag))
 	m.HandleFunc("GET "+at+"world/chests", s.on(s.getChests))
 	m.HandleFunc("GET "+at+"world/find", s.on(s.getFind))
 	m.HandleFunc("GET "+at+"world/scene", s.on(s.getScene))
@@ -412,7 +419,7 @@ func (s *server) removeServer(g *Game, files bool) error {
 	s.gamesMu.Lock()
 	delete(s.games, g.id)
 	s.gamesMu.Unlock()
-	for _, q := range []string{`DELETE FROM options WHERE name IN (CONCAT('rules:',?),CONCAT('messages:',?),CONCAT('planned:restart:',?),CONCAT('planned:reset:',?),CONCAT('messages_ready:',?),CONCAT('gifts:',?),CONCAT('strikes:',?),CONCAT('warnings:',?),CONCAT('contest:',?),CONCAT('wish:',?),CONCAT('turn:',?),CONCAT('start:',?))`} {
+	for _, q := range []string{`DELETE FROM options WHERE name IN (CONCAT('rules:',?),CONCAT('messages:',?),CONCAT('planned:restart:',?),CONCAT('planned:reset:',?),CONCAT('messages_ready:',?),CONCAT('gifts:',?),CONCAT('strikes:',?),CONCAT('warnings:',?),CONCAT('contest:',?),CONCAT('wish:',?),CONCAT('turn:',?),CONCAT('start:',?))`, `DELETE FROM options WHERE name LIKE CONCAT('bag:%:',?)`} {
 		if _, err := s.db.db.Exec(q, slices.Repeat([]any{g.id}, strings.Count(q, "?"))...); err != nil {
 			return err
 		}
@@ -578,7 +585,7 @@ func (s *server) postAdmin(w http.ResponseWriter, r *http.Request, a *Admin) {
 			oops(w, err)
 			return
 		}
-		s.db.db.Exec(`DELETE FROM options WHERE name=?`, controlsOption(in.ID))
+		s.db.db.Exec(`DELETE FROM options WHERE name=? OR name LIKE CONCAT('bag:',?,':%')`, controlsOption(in.ID), in.ID)
 		s.log(a, "delete_admin", "%s", name)
 	default:
 		fail(w, http.StatusBadRequest, "bad_request")

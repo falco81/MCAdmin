@@ -199,8 +199,9 @@ func asText(v any) string { s, _ := v.(string); return s }
 /* ---- the text form ---- */
 
 type snbtReader struct {
-	s    string
-	deep int
+	s     string
+	deep  int
+	loose bool // mods write files without commas between lines, and with notes
 }
 
 // parseSNBT reads a value from an answer of the game and returns what is left behind it.
@@ -215,7 +216,25 @@ func parseSNBT(s string) (v any, rest string, err error) {
 	return v, r.s, nil
 }
 
-func (r *snbtReader) space() { r.s = strings.TrimLeft(r.s, " \t\r\n") }
+// parseLooseSNBT reads a file as mods of FTB write it.
+func parseLooseSNBT(s string) (v any, rest string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			v, rest, err = nil, "", errNBT
+		}
+	}()
+	r := &snbtReader{s: strings.TrimPrefix(s, "\ufeff"), loose: true}
+	v = r.value()
+	return v, r.s, nil
+}
+
+func (r *snbtReader) space() {
+	r.s = strings.TrimLeft(r.s, " \t\r\n")
+	for r.loose && (strings.HasPrefix(r.s, "#") || strings.HasPrefix(r.s, "//")) {
+		_, r.s, _ = strings.Cut(r.s, "\n")
+		r.s = strings.TrimLeft(r.s, " \t\r\n")
+	}
+}
 func (r *snbtReader) eat(c byte) bool {
 	r.space()
 	if r.s != "" && r.s[0] == c {
@@ -278,7 +297,7 @@ func (r *snbtReader) value() any {
 				panic(errNBT)
 			}
 			out[k] = r.value()
-			if !r.eat(',') {
+			if !r.eat(',') && !r.loose {
 				if !r.eat('}') {
 					panic(errNBT)
 				}
@@ -294,7 +313,7 @@ func (r *snbtReader) value() any {
 		out := []any{}
 		for !r.eat(']') {
 			out = append(out, r.value())
-			if !r.eat(',') {
+			if !r.eat(',') && !r.loose {
 				if !r.eat(']') {
 					panic(errNBT)
 				}
@@ -327,6 +346,9 @@ func (r *snbtReader) value() any {
 	n, err := strconv.ParseInt(num, 10, 64)
 	if err != nil {
 		return w
+	}
+	if r.loose {
+		return n
 	}
 	switch last {
 	case 'b':

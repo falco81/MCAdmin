@@ -487,7 +487,7 @@ func runServer(ctx context.Context, cfg *Config, id string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	r.hello = map[string]any{"t": "hello", "pid": cmd.Process.Pid, "started": time.Now().Unix(), "version": n.label(), "bridge": !n.Plain}
+	r.hello = map[string]any{"t": "hello", "pid": cmd.Process.Pid, "started": time.Now().Unix(), "version": n.label(), "bridge": !n.Plain, "build": bridgeBuild}
 	if err := r.listen(sock); err != nil {
 		cmd.Process.Kill()
 		return err

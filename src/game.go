@@ -99,6 +99,7 @@ type Game struct {
 	since    int64
 	version  string
 	bridge   bool
+	behind   bool // the part beside the game is older than this program
 	ready    bool
 	progress string
 	trouble  string
@@ -118,6 +119,7 @@ type Game struct {
 	auto  messenger
 	maps  worldMap
 	lib   libraryState
+	book  recipeState
 	mods  modShelf
 }
 
@@ -242,13 +244,13 @@ func (g *Game) listen(c net.Conn) {
 	live := false
 	for sc.Scan() {
 		var m struct {
-			T, Text, Error, Detail, Version, Progress, Trouble string
-			PID                                                int
-			Started, ID                                        int64
-			Ready, Bridge, Old                                 bool
-			Line                                               consoleLine
-			State                                              json.RawMessage
-			Data                                               json.RawMessage
+			T, Text, Error, Detail, Version, Progress, Trouble, Build string
+			PID                                                       int
+			Started, ID                                               int64
+			Ready, Bridge, Old                                        bool
+			Line                                                      consoleLine
+			State                                                     json.RawMessage
+			Data                                                      json.RawMessage
 		}
 		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
 			continue
@@ -261,6 +263,7 @@ func (g *Game) listen(c net.Conn) {
 			}
 			g.fell = 0
 			g.conn, g.pid, g.since, g.version, g.bridge, g.ready, g.progress, g.trouble = c, m.PID, m.Started, m.Version, m.Bridge, m.Ready, m.Progress, m.Trouble
+			g.behind = m.Bridge && m.Build != bridgeBuild
 			g.mu.Unlock()
 			if m.Ready { // it was ready before this service connected
 				go g.wake()
@@ -464,6 +467,7 @@ type gameView struct {
 	Progress string `json:"progress,omitempty"`
 	Trouble  string `json:"trouble,omitempty"`
 	Bridge   bool   `json:"bridge"`
+	Behind   bool   `json:"behind,omitempty"` // a restart of the game brings the new part beside it
 	Since    int64  `json:"since"`
 	Fell     int64  `json:"fell,omitempty"`   // the game ended by itself, mostly after a mistake of some mod
 	Report   string `json:"report,omitempty"` // a crash report from that time
@@ -480,7 +484,7 @@ func (g *Game) view() gameView {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 	v := gameView{instance: *g.inst, Port: g.srv.cfg.Port, World: worldFileName(conf), EULA: eula, Waits: waits, JavaWant: g.inst.javaMajor(), Status: "stopped",
-		Busy: g.busy, Progress: g.progress, Trouble: g.trouble, Bridge: g.bridge, State: g.state}
+		Busy: g.busy, Progress: g.progress, Trouble: g.trouble, Bridge: g.bridge, Behind: g.behind, State: g.state}
 	if g.conn != nil {
 		v.Status, v.Since, v.Runs = "starting", g.since, g.version
 		if g.ready {

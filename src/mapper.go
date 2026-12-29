@@ -727,6 +727,12 @@ func (s *server) postEdit(w http.ResponseWriter, r *http.Request, a *Admin, g *G
 		args = []any{in.Action, in.Dim, in.X, in.H, in.Y}
 	case "avatar": // the figure of the administrator who walks in the browser, places come in hundredths
 		args = []any{in.Action, a.Name, in.Dim, in.X, in.H, in.Y, in.N}
+	case "avatarwear": // what the figure has on and holds: head, chest, legs, feet, hand, the other hand
+		if len(in.S) != 6 || slices.ContainsFunc(in.S, func(x string) bool { return x != "" && !thingForm.MatchString(x) }) {
+			fail(w, http.StatusBadRequest, "bad_value")
+			return
+		}
+		args = []any{in.Action, a.Name, strings.Join(in.S, " , ")}
 	case "avatargone":
 		args = []any{in.Action, a.Name}
 	default:

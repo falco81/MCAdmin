@@ -38,7 +38,9 @@ type bridge struct {
 	next   int
 	facts  worldFacts
 
-	figures map[string]time.Time // administrators who walk in the browser
+	bossSeen map[string]int       // how many times in a row, only for the loop that looks
+	figures  map[string]time.Time // administrators who walk in the browser
+	wear     map[string][]string  // what they have on, see dressed
 
 	longOne sync.Mutex
 	lines   chan string // of the log, while somebody waits for an answer in it
@@ -351,18 +353,46 @@ func (b *bridge) speed() {
 var bossKinds = [][2]string{{"minecraft:ender_dragon", "Ender Dragon"}, {"minecraft:wither", "Wither"}, {"minecraft:warden", "Warden"}, {"minecraft:elder_guardian", "Elder Guardian"}}
 var bossLife = map[string]int{"minecraft:ender_dragon": 200, "minecraft:wither": 300, "minecraft:warden": 500, "minecraft:elder_guardian": 80}
 
+// bridgeBuild is raised with every change of the part that runs beside the game. It changes with a restart of the
+// game only, so administrators are told when an old one still runs.
+const bridgeBuild = "2"
+
+// bossLook reads the life of a boss. An answer about a player is not taken: a boss never has such a name.
+func (b *bridge) bossLook(kind string) (life float64, ok bool) {
+	s, err := b.look.run("data get entity @e[type=" + kind + ",limit=1] Health")
+	at := entityData.FindStringIndex(s)
+	if err != nil || at == nil {
+		return 0, false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for name := range b.people {
+		if strings.Contains(s[:at[0]], name) {
+			return 0, false
+		}
+	}
+	v, _, err := parseSNBT(s[at[1]:])
+	return asFloat(v), err == nil && isNumber(v)
+}
+
 func (b *bridge) bosses() {
 	out := []Boss{}
+	seen := map[string]int{}
+	defer func() { b.bossSeen = seen }()
 	for _, k := range bossKinds {
 		if k[0] == "minecraft:warden" && !b.since("1.19") {
 			continue
 		}
 		at := "entity @e[type=" + k[0] + ",limit=1] "
-		life, err := b.data(b.look, at+"Health")
-		if err != nil {
+		life, ok := b.bossLook(k[0])
+		if !ok || life <= 0 && b.bossSeen[k[0]] == 0 {
 			continue
 		}
-		x := Boss{Name: k[1], Life: int(math.Ceil(asFloat(life))), LifeMax: bossLife[k[0]]}
+		// It must be there two times in a row: a part of the world that is loaded for a moment is no news.
+		if seen[k[0]] = b.bossSeen[k[0]] + 1; seen[k[0]] < 2 {
+			continue
+		}
+		x := Boss{Name: k[1], Life: int(math.Ceil(life)), LifeMax: bossLife[k[0]]}
 		x.LifeMax = max(x.LifeMax, x.Life)
 		if p, err := b.data(b.look, at+"Pos"); err == nil {
 			if l, ok := p.([]any); ok && len(l) == 3 {
@@ -736,6 +766,28 @@ func (b *bridge) obey(what string, a *arguments) (any, error) {
 		return nil, b.times(a.int(), fmt.Sprintf("execute in %s run summon %s %d.5 %d %d.5", d, id, x, y, z))
 	case "avatar":
 		return nil, b.avatar(a)
+	case "avatarwear":
+		name, l := a.text(), strings.Split(a.text(), ",")
+		if len(l) != len(figureParts) {
+			return nil, errValue
+		}
+		for i := range l {
+			if l[i] = strings.TrimSpace(l[i]); l[i] != "" && !thingForm.MatchString(l[i]) {
+				return nil, errValue
+			}
+		}
+		b.mu.Lock()
+		if b.wear == nil {
+			b.wear = map[string][]string{}
+		}
+		was := b.wear[name]
+		b.wear[name] = l
+		_, here := b.figures[name]
+		b.mu.Unlock()
+		if here {
+			b.dress(name, was)
+		}
+		return nil, nil
 	case "avatargone":
 		name := a.text()
 		b.mu.Lock()
@@ -1250,10 +1302,39 @@ func (b *bridge) avatar(a *arguments) error {
 	if err != nil || !strings.HasPrefix(s, "Summoned") || !b.since("1.17") {
 		return err
 	}
-	for _, t := range []string{"armor.head with player_head", "armor.chest with leather_chestplate", "armor.legs with leather_leggings", "armor.feet with leather_boots", "weapon.mainhand with iron_pickaxe"} {
-		b.scene.run("item replace entity " + id + " " + t)
-	}
+	b.dress(name, nil)
 	return nil
+}
+
+var (
+	figureParts  = []string{"armor.head", "armor.chest", "armor.legs", "armor.feet", "weapon.mainhand", "weapon.offhand"}
+	usualClothes = []string{"minecraft:player_head", "minecraft:leather_chestplate", "minecraft:leather_leggings", "minecraft:leather_boots", "minecraft:air", "minecraft:air"}
+)
+
+// dressed says what a figure has on. Without armour it wears leather, a bare stand would not look like somebody.
+func dressed(l []string) []string {
+	out := slices.Clone(usualClothes)
+	for i, id := range l {
+		if id != "" && i < len(out) {
+			out[i] = id
+		}
+	}
+	return out
+}
+
+// dress puts clothes on a figure. was is what it has on already, nil for a new figure.
+func (b *bridge) dress(name string, was []string) {
+	if !b.since("1.17") {
+		return
+	}
+	b.mu.Lock()
+	now := dressed(b.wear[name])
+	b.mu.Unlock()
+	for i, id := range now {
+		if was == nil || dressed(was)[i] != id {
+			b.scene.run("item replace entity " + figureID(name) + " " + figureParts[i] + " with " + id)
+		}
+	}
 }
 
 // tidyFigures removes figures of those who have closed the browser.

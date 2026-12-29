@@ -1,0 +1,94 @@
+'use strict';
+/* Players as they look in the game: their skins, their clothes and what they hold. */
+
+const SKINS = {pics: new Map(), worn: new Map(), asked: 0, busy: false};
+/** A picture that comes once. `ok` is set after it has arrived, `none` when there is no such picture. */
+function skinPicture(address) {
+  let p = SKINS.pics.get(address); if (p && !(p.none && Date.now() - p.at > 300000)) return p;
+  SKINS.pics.set(address, p = {ok: false, none: false, at: Date.now(), img: new Image()});
+  p.img.onload = () => {
+    const c = h('canvas', {width: p.img.width, height: p.img.height}), x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(p.img, 0, 0);
+    p.slim = p.img.height === p.img.width && x.getImageData(Math.floor(54 / 64 * p.img.width), Math.floor(24 / 64 * p.img.height), 1, 1).data[3] === 0; p.ok = true; wakePictures();
+  };
+  p.img.onerror = () => { p.none = true; }; p.img.src = address; return p;
+}
+const skinOf = (name) => skinPicture(`api/server/${S.at}/world/skin?name=${encodeURIComponent(name)}`);
+/** The picture of a piece of clothes. Trousers have another layer than the rest. */
+function clothesOf(id, slot_) {
+  const m = /^([^:]+):(.+?)_(helmet|chestplate|leggings|boots|cap|tunic|pants|hood|robe)$/.exec(id || ''); if (!m) return null; const s = {golden: 'gold'}[m[2]] || m[2];
+  const l = library(), p = skinPicture(`api/server/${S.at}/world/clothes/${m[1]}+${s}+${slot_ === 101 ? 2 : 1}?${l ? l.hash : ''}`); return p.ok ? p : null;
+}
+/** Clothes of players near by. They are asked one after another, each at most every six seconds. */
+function lookAtClothes(people, most = 48) {
+  const now = Date.now(); if (SKINS.busy || now - SKINS.asked < 1200 || document.hidden) return; SKINS.asked = now; const id = S.at;
+  const p = people.filter((x) => x.away < most).map((x) => [x.p, SKINS.worn.get(id + '/' + x.p.name)]).filter(([, w]) => !w || now - w.at > 6000).sort((a, b) => (a[1] ? a[1].at : 0) - (b[1] ? b[1].at : 0))[0]; if (!p) return;
+  SKINS.busy = true; sapi(`world/inventory?id=${p[0].id}&name=${encodeURIComponent(p[0].name)}`).then((d) => { const s = {}; for (const i of d.items) if (i.slot >= 100) s[i.slot] = i; SKINS.worn.set(id + '/' + p[0].name, {at: Date.now(), s}); }).catch(() => { SKINS.worn.set(id + '/' + p[0].name, {at: Date.now(), s: (p[1] || {}).s || {}}); }).finally(() => { SKINS.busy = false; });
+}
+const wornBy = (name) => (SKINS.worn.get(S.at + '/' + name) || {s: {}}).s;
+
+/** Parts of a body: place in the picture, size, corner in the model in sixteenths, joint and which way it swings. */
+function bodyParts(slim) {
+  const a = slim ? 3 : 4; return {
+    head: {uv: [0, 0], over: [32, 0], size: [8, 8, 8], at: [-4, 24, -4], joint: 24}, body: {uv: [16, 16], over: [16, 32], size: [8, 12, 4], at: [-4, 12, -2], joint: 24},
+    armR: {uv: [40, 16], over: [40, 32], size: [a, 12, 4], at: [4, 12, -2], joint: 22, swing: -1}, armL: {uv: [32, 48], over: [48, 48], old: [40, 16], size: [a, 12, 4], at: [-4 - a, 12, -2], joint: 22, swing: 1, left: true},
+    legR: {uv: [0, 16], over: [0, 32], size: [4, 12, 4], at: [0, 0, -2], joint: 12, swing: 1}, legL: {uv: [16, 48], over: [0, 48], old: [0, 16], size: [4, 12, 4], at: [-4, 0, -2], joint: 12, swing: -1, left: true}
+  };
+}
+const CLOTHES = {103: ['head'], 102: ['body', 'armR', 'armL'], 101: ['body', 'legR', 'legL'], 100: ['legR', 'legL']};
+const LEATHER = [0.63, 0.4, 0.25];
+
+/** Triangles of one part: place, place in the picture, shade. In the model right is +, up is + and ahead is +. */
+function bodyBox(out, [w, hh, d], [x0, y0, z0], [u, v], grow, mirror, tall, pose) {
+  const x1 = x0 + w + grow, y1 = y0 + hh + grow, z1 = z0 + d + grow; x0 -= grow; y0 -= grow; z0 -= grow; const T = (q) => q / 64, V = (q) => q / tall;
+  const face = (c, [a, b, cw, ch], tone) => { let l = T(a), r = T(a + cw); const top = V(b), low = V(b + ch); if (mirror) [l, r] = [r, l]; const t_ = [[l, top], [l, low], [r, low], [r, top]]; for (const i of [0, 1, 2, 0, 2, 3]) out.push(...pose(...c[i]), t_[i][0], t_[i][1], tone); };
+  let R = x1, L_ = x0; const right = [u, v + d, d, hh], left = [u + d + w, v + d, d, hh];
+  face([[R, y1, z1], [R, y0, z1], [L_, y0, z1], [L_, y1, z1]], [u + d, v + d, w, hh], 0.92); face([[L_, y1, z0], [L_, y0, z0], [R, y0, z0], [R, y1, z0]], [u + 2 * d + w, v + d, w, hh], 0.8);
+  face([[R, y1, z0], [R, y0, z0], [R, y0, z1], [R, y1, z1]], mirror ? left : right, 0.68); face([[L_, y1, z1], [L_, y0, z1], [L_, y0, z0], [L_, y1, z0]], mirror ? right : left, 0.68);
+  face([[R, y1, z0], [R, y1, z1], [L_, y1, z1], [L_, y1, z0]], [u + d, v, w, d], 1); face([[R, y0, z0], [R, y0, z1], [L_, y0, z1], [L_, y0, z0]], [u + d + w, v, w, d], 0.5);
+}
+
+const SKIN_SHADER = [`#version 300 es
+precision highp float; in vec3 place; in vec2 at; in float tone; uniform mat4 eye; out vec2 uv; out float shade; void main() { uv = at; shade = tone; gl_Position = eye * vec4(place, 1.0); }`,
+`#version 300 es
+precision mediump float; in vec2 uv; in float shade; uniform sampler2D skin; uniform vec3 light; out vec4 result; void main() { vec4 c = texture(skin, uv); if (c.a < 0.1) discard; result = vec4(c.rgb * light * shade, 1.0); }`];
+
+/** Draws players into the world of the walk. */
+class Figures {
+  constructor(walk) { this.walk = walk; this.gl = walk.gl; this.look = walk.program(SKIN_SHADER, ['place', 'at', 'tone']); this.tex = new Map(); this.buffer = this.gl.createBuffer(); this.jobs = []; }
+  texture(source, key, fresh) {
+    let x = this.tex.get(key); const gl = this.gl; if (x && !fresh) return x; if (!x) this.tex.set(key, x = gl.createTexture()); gl.bindTexture(gl.TEXTURE_2D, x); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return x;
+  }
+  /** Adds a player. False when the skin is not here yet. */
+  add(name, [x, y, z], way, moving, held, eye) {
+    const skin = skinOf(name); if (!skin.ok) return false; const tall = skin.img.height / skin.img.width * 64, old = tall < 64, parts = bodyParts(skin.slim), k = 0.9375 / 16, sn = Math.sin(way), cs = Math.cos(way), swing = moving ? Math.sin(performance.now() / 115) * 0.75 : Math.sin(performance.now() / 900) * 0.03;
+    const pose = (p) => { const a = (p.swing || 0) * swing, ca = Math.cos(a), sa = Math.sin(a); return (r, up, ahead) => { const b = up - p.joint, y_ = p.joint + b * ca + ahead * sa, f = ahead * ca - b * sa; return [x - r * k * cs + f * k * sn - eye[0], y + y_ * k - eye[1], z + r * k * sn + f * k * cs - eye[2]]; }; };
+    const body = [], put = (out, p, uv, grow, mirror, h_) => bodyBox(out, p.size, p.at, uv, grow, mirror, h_, pose(p));
+    for (const p of Object.values(parts)) { put(body, p, old && p.old || p.uv, 0, old && p.left, tall); if (!old || p === parts.head) put(body, p, p.over, p === parts.head ? 0.5 : 0.25, false, tall); } this.jobs.push([this.texture(skin.img, skin.img.src), body, null]);
+    const worn = wornBy(name), full = bodyParts(false); for (const [slot_, names] of Object.entries(CLOTHES)) { const v = worn[slot_], pic = v && clothesOf(v.id, +slot_); if (!pic) continue; const out = [], h_ = pic.img.height / pic.img.width * 64; for (const n of names) { const p = full[n]; put(out, p, p.old || p.uv, +slot_ === 101 ? 0.5 : +slot_ === 100 ? 0.9 : 1, p.left, h_); } this.jobs.push([this.texture(pic.img, pic.img.src), out, /:leather_/.test(v.id) ? LEATHER : null]); }
+    for (const [id, p] of [[held, parts.armR], [(worn[150] || {}).id, parts.armL]]) if (id && itemById(blockName(id))) {
+      const key = 'item:' + blockName(id), kept = this.items || (this.items = new Map()), i = kept.get(key) || {n: 0, at: 0}, now = performance.now(); if (!i.n || i.n < 4 && now - i.at > 900) { const c = h('canvas', {width: 32, height: 32}); drawItem(c.getContext('2d'), blockName(id), 0, 0, 32); this.texture(c, key, true); i.n++; i.at = now; kept.set(key, i); }
+      const q = pose(p), r = p.at[0] + p.size[0] / 2, out = [], c = [[r, 17, 0], [r, 7, 0], [r, 7, 11], [r, 17, 11]], t_ = [[1, 0], [1, 1], [0, 1], [0, 0]]; for (const n of [0, 1, 2, 0, 2, 3]) out.push(...q(...c[n]), ...t_[n], 0.95); this.jobs.push([this.tex.get(key), out, null]);
+    }
+    return true;
+  }
+  draw(view, light) {
+    if (!this.jobs.length) return; const gl = this.gl; gl.useProgram(this.look.p); gl.uniformMatrix4fv(this.look.u.eye, false, view); gl.uniform1i(this.look.u.skin, 1); gl.activeTexture(gl.TEXTURE1); gl.disable(gl.CULL_FACE); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+    for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i); gl.disableVertexAttribArray(3); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 12); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 24, 20);
+    for (const [tex, pts, tint] of this.jobs) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform3f(this.look.u.light, ...(tint || [1, 1, 1]).map((v) => v * light)); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STREAM_DRAW); gl.drawArrays(gl.TRIANGLES, 0, pts.length / 6); }
+    gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.enable(gl.CULL_FACE); this.jobs = [];
+  }
+}
+
+/** The front of a figure for the window with the bag: `s` are places as the game counts them. */
+function drawFigure(x, name, s, held, [left, top, k]) {
+  const skin = skinOf(name); if (!skin.ok) return false; const old = skin.img.height < skin.img.width, parts = bodyParts(skin.slim); x.imageSmoothingEnabled = false;
+  const put = (img, p, uv, grow, mirror, tint) => {
+    const z = img.width / 64, [w, hh, d] = p.size, c = [left + (16 - (p.at[0] + w) - grow) * k, top + (32 - p.at[1] - hh - grow) * k, (w + 2 * grow) * k, (hh + 2 * grow) * k], from = [(uv[0] + d) * z, (uv[1] + d) * z, w * z, hh * z]; let src = img;
+    if (tint) { const t_ = h('canvas', {width: img.width, height: img.height}), q = t_.getContext('2d'); q.drawImage(img, 0, 0); q.globalCompositeOperation = 'multiply'; q.fillStyle = tint; q.fillRect(0, 0, t_.width, t_.height); q.globalCompositeOperation = 'destination-in'; q.drawImage(img, 0, 0); src = t_; }
+    x.save(); if (mirror) { x.translate(2 * c[0] + c[2], 0); x.scale(-1, 1); } x.drawImage(src, ...from, ...c); x.restore();
+  };
+  for (const p of Object.values(parts)) { put(skin.img, p, old && p.old || p.uv, 0, old && p.left); if (!old || p === parts.head) put(skin.img, p, p.over, p === parts.head ? 0.5 : 0.25, false); }
+  const full = bodyParts(false); for (const n of [101, 100, 102, 103]) { const v = s[n], pic = v && clothesOf(v.id, n); if (pic) for (const q of CLOTHES[n]) { const p = full[q]; put(pic.img, p, p.old || p.uv, n === 101 ? 0.5 : 1, p.left, /:leather_/.test(v.id) ? '#a06540' : ''); } }
+  if (held) drawItem(x, held, left + 2 * k, top + 16 * k, 9 * k); if (s[150]) drawItem(x, itemOf(s[150]), left + 21 * k, top + 16 * k, 9 * k); return true;
+}

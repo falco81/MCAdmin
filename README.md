@@ -24,7 +24,8 @@ The interface is in English and Czech.
   Each slow block tells what it does, why, and which of its settings helps
 * **Scan and optimize**: finds settings of slow blocks, proposes better values that you can change, copies the world, writes
   them, measures again, and gives everything back by one button
-* **Search for items** in all chests, **map** of all dimensions, **world**: time, weather, difficulty, bosses, rules of the game
+* **Inventory and items** in the 3D walk like NEI, with recipes and uses of the game and mods
+* **Search for items** in all chests, **map** of all dimensions with claimed and loaded chunks of all teams, **world**: time, weather, difficulty, bosses, rules of the game
 * **Players**: everybody who has ever been here, with visits, addresses, notes, roles, bans, inventory. Give, heal, teleport,
   effects, levels, modes, kick, ban by name or address
 * **Chat**, **console**, **messages** with ready looks and automatic messages, **rules** with switches, **own roles** with powers in
@@ -153,6 +154,9 @@ Players do not need anything. Honestly said:
 
 * The 3D walk is **not a real player**: a browser cannot join a game with Java mods. Changes are made by commands of the game. Players
   see you as a figure with your name.
+* Recipes are read from files of the game, mods, KubeJS data and datapacks. What scripts or programs of mods add while the game
+  starts is not there. Skins are downloaded by the server from Mojang and kept for a day.
+* **Claims** on the map: "loaded" are chunks loaded permanently, the dashed line is what the game loads around players.
 * Keys, buttons of the mouse, its sensitivity and inverted axes are set by **Controls** in the walk. They belong to your account.
 * What players build appears after the game saves the world, about every 20 seconds while somebody watches. Players and creatures move at once.
 * Pictures of blocks and things come from the game itself (one click on the page **Updates**) and from the installed mods. Special

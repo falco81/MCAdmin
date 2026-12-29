@@ -80,14 +80,14 @@ class Land {
   }
   /** Asks the server for chunks that are new or have changed since the last time. */
   async load(list, save) {
-    if (this.busy || this.dead || !list.length) return false; this.busy = true;
+    if (this.busy || this.dead || !list.length || Date.now() < (this.rest || 0)) return false; this.busy = true;
     try {
       const r = await fetch(`api/server/${this.server}/world/chunks`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({dim: this.dim, save: !!save, chunks: list.map(([x, z]) => [x, z, (this.chunk(x, z) || {stamp: 0}).stamp])})});
       if (!r.ok) throw new ApiError(errorText(await r.json().catch(() => ({error: 'network'})))); const b = await r.arrayBuffer(), v = new DataView(b), works = [], got = new Set();
       for (let at = 0; at + 17 <= b.byteLength;) { const cx = v.getInt32(at, true), cz = v.getInt32(at + 4, true), stamp = v.getUint32(at + 8, true), n = v.getUint32(at + 12, true), kind = v.getUint8(at + 16); at += 17; got.add(cx + ',' + cz); works.push(this.put(cx, cz, stamp, kind, b.slice(at, at + n))); at += n; }
       for (const [x, z] of list) { const c = this.chunk(x, z); if (c) c.asked = performance.now(); }
       await Promise.all(works); this.problem = ''; return works.length > 0;
-    } catch (e) { this.problem = e.message; if (!(e instanceof ApiError)) console.error(e); return false; } finally { this.busy = false; }
+    } catch (e) { this.problem = e.message; this.rest = Date.now() + 3000; if (!(e instanceof ApiError)) console.error(e); return false; } finally { this.busy = false; }
   }
   /** Forgets chunks far from a place when there are too many. */
   thin(cx, cz, most) { if (this.chunks.size <= most) return; const l = [...this.chunks.entries()].map(([k, c]) => [Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)), k]).sort((a, b) => b[0] - a[0]); for (const [, k] of l.slice(0, this.chunks.size - Math.floor(most * 0.8))) this.chunks.delete(k); }

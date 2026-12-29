@@ -384,7 +384,7 @@ const offlineNote = () => {
   if (s.trouble) return h('div', {class: 'note bad space'}, t('bridge_trouble') + ' ' + s.trouble);
   if (s.status !== 'running') return h('div', {class: 'note space'}, s.status === 'starting' ? t('starting_help') + (s.progress ? ' ' + s.progress : '') : t(s.status === 'stopping' ? 'stopping_help' : 'offline_help'));
   if (!s.bridge) return h('div', {class: 'note space'}, t('plain_help'));
-  return s.waits ? h('div', {class: 'note row space'}, h('span', {class: 'grow'}, t('mods_wait')), button(t('restart'), act(() => service(s, 'restart')), 'small', {disabled: !!s.busy, 'data-focus': 'waits'})) : null;
+  return s.waits || s.behind ? h('div', {class: 'note row space'}, h('span', {class: 'grow'}, t(s.waits ? 'mods_wait' : 'bridge_old')), button(t('restart'), act(() => service(s, 'restart')), 'small', {disabled: !!s.busy, 'data-focus': 'waits'})) : null;
 };
 
 /* ---- sign in ---- */

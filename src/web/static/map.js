@@ -4,7 +4,7 @@
 
 const OVERWORLD = 'minecraft:overworld';
 const dimName = (d) => ({'minecraft:overworld': t('dim_overworld'), 'minecraft:the_nether': t('dim_nether'), 'minecraft:the_end': t('dim_end')}[d] || tidy(d));
-const M = {of: '', dim: OVERWORLD, meta: null, scale: 0, x: 0, y: 0, tiles: new Map(), names: true, people: true, homes: false, chests: false, goal: null, mark: null, page: null, drawing: '', failure: ''};
+const M = {of: '', dim: OVERWORLD, meta: null, scale: 0, x: 0, y: 0, tiles: new Map(), names: true, people: true, homes: false, chests: false, claims: false, goal: null, mark: null, page: null, drawing: '', failure: ''};
 function showOnMap(x, y, dim) { M.goal = [x, y]; if (dim && dim !== M.dim) Object.assign(M, {dim, meta: null, scale: 0, tiles: new Map()}); if (S.view === 'map' && M.page && !dim) M.page.goal(); else if (S.view === 'map') drawView(); else go('map'); }
 
 function mapItems(x, y, live, h_, dim = live ? L.dim : M.dim) {
@@ -60,7 +60,7 @@ PAGES.map = () => {
       const [ax, ay] = screen(x * n, y * n).map(Math.round), [bx, by] = screen(x * n + img.width, y * n + img.height).map(Math.round);
       ctx.drawImage(img, ax, ay, bx - ax, by - ay);
     }
-    marks();
+    if (M.claims) drawClaims(ctx, M.dim, screen, k(), game() ? game().players : []); marks();
   }
   function marks() {
     const st = game(), z = k(), taken = []; if (!st) return;
@@ -88,7 +88,7 @@ PAGES.map = () => {
     const [wx, wy] = place(at); M.scale = Math.max(fit(), Math.min(16 * k(), M.scale * f));
     M.x = wx - (at[0] - cv.width / 2) / M.scale; M.y = wy - (at[1] - cv.height / 2) / M.scale; paint();
   }
-  const tell = ([x, y]) => { const st = game(); if (!st) { info.hidden = true; return; } info.hidden = false; info.textContent = `${Math.floor(x)} ${Math.floor(y)} · ${placeText(x, y, st, M.dim)}`; };
+  const tell = ([x, y]) => { const st = game(); if (!st) { info.hidden = true; return; } info.hidden = false; info.textContent = `${Math.floor(x)} ${Math.floor(y)} · ${placeText(x, y, st, M.dim)}` + (M.claims ? claimText(M.dim, x, y) : ''); };
   const menuAt = (e, at) => { const [x, y] = place(at); if (game() && M.meta) popup(e, mapItems(x, y)); };
   const near = (at) => { const st = game(), z = 14 * k(); return st && st.players.find((p) => { if (p.dim !== M.dim) return false; const [sx, sy] = screen(p.x, p.y); return Math.hypot(sx - at[0], sy - at[1]) < z; }); };
   const ptr = new Map(); let gap = 0, moved = 0;
@@ -117,7 +117,7 @@ PAGES.map = () => {
   const renew = async () => { clearTimeout(again); const dim = M.dim; try { const d = await sapi('map?dim=' + encodeURIComponent(dim)); if (dead || M.of !== id || M.dim !== dim) return; M.failure = ''; take(d); } catch (e) { M.failure = e.message; step(); } finally { if (!dead) again = setTimeout(renew, 20000); } };
   let again = null, dims = '';
   const take = (d) => { if (d.dims.join() !== dims) { dims = d.dims.join(); which.replaceChildren(...d.dims.map((x) => h('option', {value: x}, dimName(x)))); which.value = M.dim; } if (d.ready) M.meta = d; step(); goal(); paint(); };
-  const which = h('select', {'aria-label': t('dimension'), 'data-focus': 'mapdim', onchange: (e) => { Object.assign(M, {dim: e.target.value, meta: null, scale: 0, tiles: new Map(), mark: null}); step(); paint(); renew(); }});
+  const which = h('select', {'aria-label': t('dimension'), 'data-focus': 'mapdim', onchange: (e) => { Object.assign(M, {dim: e.target.value, meta: null, scale: 0, tiles: new Map(), mark: null}); step(); paint(); renew(); if (M.claims && claimsNow()) claims.replaceChildren(claimsPanel(M.dim)); }});
   const goal = () => { if (!M.goal || !M.meta || !cv.width) return; const [x, y] = M.goal; M.goal = null; M.mark = [x, y]; M.x = x; M.y = y; M.scale = Math.max(M.scale, 2.5 * k()); paint(); };
   const people = async () => { clearTimeout(timer); try { if (M.homes) o.residents = await sapi('world/residents'); } catch (e) { /* the game may be just stopping */ } paint(); if (!dead) timer = setTimeout(people, 15000); };
   const look = new ResizeObserver(() => { const z = k(), whole = M.meta && M.scale && cv.width && Math.abs(M.scale - fit()) < 1e-6; cv.width = Math.round(box.clientWidth * z); cv.height = Math.round(box.clientHeight * z); if (whole) M.scale = 0; goal(); render(); });
@@ -125,9 +125,11 @@ PAGES.map = () => {
   const field_ = itemSearch({words: true, value: (found() || {name: ''}).name, pick: (q) => { seek(q).catch(report); }, clear: () => { if (found()) seek(null); }});
   const sum = h('div', {class: 'found-sum', hidden: true}), drawFound = () => { const f = found(); sum.hidden = !f; field_.say(f ? f.name : ''); if (f) sum.replaceChildren(...(foundList()[0] || h('span')).childNodes); paint(); };
   M.page = {paint, step, goal, live: paint, found: drawFound};
-  const layer = (key, text, then) => h('label', {class: 'row nowrap'}, h('input', {type: 'checkbox', checked: M[key], onchange: act(async (e) => { M[key] = e.target.checked; if (then && M[key]) await then(); paint(); })}), t(text));
-  step(); goal(); people(); drawFound(); box.append(sum);
+  const claims = h('div', {class: 'claims-box', hidden: true}); let claimsAt = null;
+  const showClaims = async () => { clearTimeout(claimsAt); claims.hidden = !M.claims; if (!M.claims || dead) return; try { await loadClaims(); } finally { if (!dead && M.claims) claimsAt = setTimeout(() => showClaims().catch(() => {}), 25000); } if (dead) return; const l = claims.querySelector('.claims-list'), top = l ? l.scrollTop : 0; claims.replaceChildren(claimsPanel(M.dim)); const n = claims.querySelector('.claims-list'); if (n) n.scrollTop = top; paint(); };
+  const layer = (key, text, then) => h('label', {class: 'row nowrap'}, h('input', {type: 'checkbox', checked: M[key], onchange: act(async (e) => { M[key] = e.target.checked; if (then && (M[key] || key === 'claims')) await then(); paint(); })}), t(text));
+  step(); goal(); people(); drawFound(); box.append(h('div', {class: 'map-side'}, sum, claims)); showClaims().catch(report);
   renew();
-  pageCleanup = () => { dead = true; clearTimeout(timer); clearTimeout(again); look.disconnect(); if (M.page && M.page.paint === paint) M.page = null; };
-  return [h('div', {class: 'bar'}, h('h2', {}, t('map')), which, h('div', {class: 'grow'}, label), field_, layer('people', 'players'), layer('homes', 'residents', people), layer('chests', 'chests', async () => { o.chests = await sapi('world/chests?find='); }), layer('names', 'names'), button(t('map_refresh'), act(renew), 'small', {'data-focus': 'mapnew'})), box];
+  pageCleanup = () => { dead = true; clearTimeout(timer); clearTimeout(again); clearTimeout(claimsAt); look.disconnect(); if (M.page && M.page.paint === paint) M.page = null; };
+  return [h('div', {class: 'bar'}, h('h2', {}, t('map')), which, h('div', {class: 'grow'}, label), field_, layer('people', 'players'), layer('homes', 'residents', people), layer('chests', 'chests', async () => { o.chests = await sapi('world/chests?find='); }), layer('claims', 'claims_layer', showClaims), layer('names', 'names'), button(t('map_refresh'), act(renew), 'small', {'data-focus': 'mapnew'})), box];
 };

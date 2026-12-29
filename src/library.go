@@ -36,7 +36,7 @@ import (
 const (
 	tileSide     = 16
 	atlasSide    = 64 // tiles in a row of one page
-	libraryBuild = "4"
+	libraryBuild = "5"
 )
 
 type blockLook struct {
@@ -540,41 +540,13 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 	n := g.info()
 	m := &maker{jars: map[string][]jarSource{}, models: map[string]*model{}, tiles: map[string]int{}, lang: map[string]string{}}
 	l := &library{Version: n.Version, Hash: hash, Blocks: map[string]*blockLook{}, Items: []itemLook{}, Entities: map[string]string{}, Effects: map[string]string{}, Enchants: map[string]string{}, Traits: map[string]string{}, Biomes: map[string]string{}}
-	jars := []jarSource{}
-	if z, err := zip.OpenReader(g.srv.clientJar(n.MC)); err == nil {
-		defer z.Close()
-		jars = append(jars, jarSource{name: "minecraft", z: &z.Reader})
-		l.Vanilla = true
+	l.Vanilla = isFile(g.srv.clientJar(n.MC))
+	jars, closeAll, err := g.openSources(ctx, "assets/")
+	if err != nil {
+		return nil, err
 	}
+	defer closeAll()
 	play := g.srv.cfg.playDir(g.id)
-	es, _ := os.ReadDir(filepath.Join(play, "mods"))
-	for _, e := range es {
-		if !strings.HasSuffix(e.Name(), ".jar") {
-			continue
-		}
-		z, err := zip.OpenReader(filepath.Join(play, "mods", e.Name()))
-		if err != nil {
-			continue
-		}
-		defer z.Close()
-		jars = append(jars, jarSource{name: e.Name(), z: &z.Reader})
-		for _, f := range z.File { // mods carry other mods inside
-			if (strings.HasPrefix(f.Name, "META-INF/jarjar/") || strings.HasPrefix(f.Name, "META-INF/jars/")) && strings.HasSuffix(f.Name, ".jar") && f.UncompressedSize64 < 64<<20 {
-				in, err := f.Open()
-				if err != nil {
-					continue
-				}
-				b, err := io.ReadAll(in)
-				in.Close()
-				if err != nil {
-					continue
-				}
-				if y, err := zip.NewReader(bytes.NewReader(b), int64(len(b))); err == nil && slices.ContainsFunc(y.File, func(f *zip.File) bool { return strings.HasPrefix(f.Name, "assets/") }) {
-					jars = append(jars, jarSource{name: f.Name, z: y})
-				}
-			}
-		}
-	}
 	for _, d := range []string{"kubejs"} {
 		if fi, err := os.Stat(filepath.Join(play, d, "assets")); err == nil && fi.IsDir() {
 			jars = append(jars, jarSource{name: d, dir: filepath.Join(play, d)})
@@ -684,6 +656,9 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 	}
 	l.Pages = len(m.pages)
 	if err := os.MkdirAll(dir, 0755); err != nil {
+		return nil, err
+	}
+	if err := keepClothes(jars, dir); err != nil {
 		return nil, err
 	}
 	for i, p := range m.pages {
