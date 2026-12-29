@@ -74,8 +74,13 @@ func (r *rcon) open() error {
 	return err
 }
 
+// answerPart is the length of one packet of an answer, a shorter one is the last.
+const answerPart = 4096
+
 // run sends a command and returns everything that the game answers. Long answers come in more packets
 // without a mark at the end, so an unknown kind of request follows and its answer ends the reading.
+// That one may be sent only after the game has begun to answer: it expects one packet in one reading
+// and closes the connection when two arrive together.
 func (r *rcon) run(command string) (string, error) {
 	if len(command) > longCommand && r.long != nil {
 		return r.long(command)
@@ -91,10 +96,7 @@ func (r *rcon) run(command string) (string, error) {
 	r.id += 2
 	mine := r.id
 	err := r.write(2, command)
-	if err == nil {
-		r.id++
-		err = r.write(100, "")
-	}
+	asked := false
 	var out strings.Builder
 	for err == nil {
 		var id int32
@@ -107,6 +109,14 @@ func (r *rcon) run(command string) (string, error) {
 		}
 		if id == mine {
 			out.WriteString(text)
+			if !asked {
+				if len(text) < answerPart {
+					return out.String(), nil
+				}
+				asked = true
+				r.id++
+				err = r.write(100, "")
+			}
 		}
 	}
 	r.close()

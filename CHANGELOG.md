@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5 (2026-12-29)
+
+* Fixed "The game does not answer: EOF": commands for the remote console are sent one by one, because the game closes the
+  connection when two arrive together. It depended on the speed of the machine. Restart the instance after the update
+
 ## 1.0.4 (2026-12-29)
 
 * Console, chat and the log fit the window exactly, also with a notice above them, so there are no two scroll bars
