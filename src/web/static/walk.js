@@ -3,7 +3,6 @@
  * flies, digs and builds. Every change goes to the game by commands, players see it at once, and they see the
  * administrator too, as a figure with a name. */
 
-const WALK_HELP = [['W A S D', 'key_walk'], ['Space', 'key_jump'], ['Shift', 'key_sneak'], ['Ctrl', 'key_run'], ['LMB', 'key_dig'], ['RMB', 'key_put'], ['MMB', 'key_pick'], ['1 – 9', 'key_bar'], ['E', 'key_things'], ['F', 'key_fly'], ['[ ]', 'key_far'], ['T', 'chat'], ['I', 'nbt_all'], ['H', 'ticks'], ['C', 'tk_why'], ['V', 'walk_end'], ['Esc', 'key_free'], ['Alt + Q', 'pn_title']];
 const WALK = {bar: ['minecraft:stone', 'minecraft:oak_planks', 'minecraft:glass', 'minecraft:oak_log', 'minecraft:torch', 'minecraft:oak_stairs', 'minecraft:stone_slab', 'minecraft:chest', 'minecraft:water_bucket'], at: 0, far: 8, drops: false, seen: true};
 try { const w = JSON.parse(localStorage.getItem('walk') || '{}'); if (Array.isArray(w.bar) && w.bar.length === 9 && w.bar.every((x) => typeof x === 'string')) WALK.bar = w.bar; if (w.far >= 3 && w.far <= 16) WALK.far = w.far; WALK.drops = !!w.drops; WALK.seen = w.seen !== false; } catch (e) { /* the usual things */ }
 const keepWalk = () => { try { localStorage.setItem('walk', JSON.stringify({bar: WALK.bar, far: WALK.far, drops: WALK.drops, seen: WALK.seen})); } catch (e) { /* optional */ } };
@@ -90,10 +89,10 @@ class Walk {
     const gl = this.gl = this.cv.getContext('webgl2', {antialias: true, alpha: false}); if (!gl) { this.problem = true; this.note.textContent = t('walk_no_gl'); this.note.hidden = false; }
     else { this.world = this.program(SHADER.world, ['place', 'tile', 'more', 'tone']); this.plain = this.program(SHADER.plain, ['place', 'tone']); this.index = gl.createBuffer(); this.indexed = 0; this.loose = gl.createBuffer(); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
     this.names = h('canvas', {class: 'walk-names', 'aria-hidden': 'true'}); this.bar = h('div', {class: 'hotbar', role: 'toolbar', 'aria-label': t('walk_bar')}); this.word = h('div', {class: 'walk-word'}); this.cross = h('div', {class: 'cross', 'aria-hidden': 'true'});
-    this.hint = h('div', {class: 'walk-hint'}, h('b', {}, t('walk_click')), h('span', {}, t('walk_keys'))); this.look_ = h('div', {class: 'walk-look'});
+    loadControls(); this.hint = h('div', {class: 'walk-hint'}); this.drawHint(); this.look_ = h('div', {class: 'walk-look'});
     const opt = (key, text, then) => h('label', {class: 'row nowrap'}, h('input', {type: 'checkbox', checked: WALK[key], onchange: (e) => { WALK[key] = e.target.checked; keepWalk(); if (then) then(); }}), t(text));
-    this.panel = h('div', {class: 'walk-opts'}, opt('drops', 'walk_drops'), opt('seen', 'walk_seen', () => { if (!WALK.seen) this.vanish(); }), h('label', {class: 'row nowrap'}, t('walk_far'), h('input', {type: 'range', min: '3', max: '16', value: String(WALK.far), oninput: (e) => { WALK.far = +e.target.value; keepWalk(); }})));
-    this.pad = h('div', {class: 'walk-pad'}, [['KeyW', '▲'], ['KeyA', '◀'], ['KeyD', '▶'], ['KeyS', '▼'], ['Space', '⤒'], ['ShiftLeft', '⤓']].map(([c, s]) => h('button', {type: 'button', class: 'pad-' + c, 'aria-label': c, onpointerdown: (e) => { e.preventDefault(); this.press(c); this.keys.add(c); }, onpointerup: () => this.keys.delete(c), onpointerleave: () => this.keys.delete(c), oncontextmenu: (e) => e.preventDefault()}, s)), h('button', {type: 'button', class: 'pad-dig', 'aria-label': t('key_dig'), onclick: () => this.dig()}, '⛏'), h('button', {type: 'button', class: 'pad-put', 'aria-label': t('key_put'), onclick: (e) => this.use(e)}, '◼'));
+    this.panel = h('div', {class: 'walk-opts'}, opt('drops', 'walk_drops'), opt('seen', 'walk_seen', () => { if (!WALK.seen) this.vanish(); }), h('label', {class: 'row nowrap'}, t('walk_far'), h('input', {type: 'range', min: '3', max: '16', value: String(WALK.far), oninput: (e) => { WALK.far = +e.target.value; keepWalk(); }})), h('button', {type: 'button', class: 'btn small', onclick: () => this.settings()}, t('controls')));
+    this.pad = h('div', {class: 'walk-pad'}, [['forward', '▲'], ['left', '◀'], ['right', '▶'], ['back', '▼'], ['jump', '⤒'], ['sneak', '⤓']].map(([c, s]) => h('button', {type: 'button', class: 'pad-' + c, 'aria-label': t('do_' + c), onpointerdown: (e) => { e.preventDefault(); if (c === 'jump') this.press(); this.keys.add('@' + c); }, onpointerup: () => this.keys.delete('@' + c), onpointerleave: () => this.keys.delete('@' + c), oncontextmenu: (e) => e.preventDefault()}, s)), h('button', {type: 'button', class: 'pad-dig', 'aria-label': t('key_dig'), onclick: () => this.dig()}, '⛏'), h('button', {type: 'button', class: 'pad-put', 'aria-label': t('key_put'), onclick: (e) => this.use(e)}, '◼'));
     this.box.append(this.names, this.cross, this.look_, this.word, this.bar, this.hint, this.panel, this.pad); this.drawBar(); this.listen();
   }
   program([a, b], names) {
@@ -106,21 +105,36 @@ class Walk {
   listen() {
     const c = this.cv, on = this.offs = [], add = (e, n, f, o) => { e.addEventListener(n, f, o); on.push(() => e.removeEventListener(n, f, o)); }; let touch = null;
     add(document, 'pointerlockchange', () => { this.locked = document.pointerLockElement === c; this.hint.hidden = this.locked; if (!this.locked) this.keys.clear(); clearInterval(this.repeat); });
-    add(c, 'pointerdown', (e) => { c.focus({preventScroll: true}); if (e.pointerType === 'touch') { touch = [e.clientX, e.clientY]; this.hint.hidden = true; return; } if (!this.locked) { if (e.button === 0) this.grab(); return; } e.preventDefault(); const work = () => { if (e.button === 0) this.dig(); else if (e.button === 2) this.use(e); else if (e.button === 1) this.pick(); }; work(); clearInterval(this.repeat); if (e.button !== 1) this.repeat = setInterval(work, e.button ? 230 : 260); });
-    add(window, 'pointerup', () => { clearInterval(this.repeat); touch = null; }); add(window, 'blur', () => { clearInterval(this.repeat); this.keys.clear(); });
-    add(c, 'pointermove', (e) => { let dx, dy; if (this.locked) { dx = e.movementX; dy = e.movementY; if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return; } else if (touch) { dx = (touch[0] - e.clientX) * -2; dy = (touch[1] - e.clientY) * -2; touch = [e.clientX, e.clientY]; } else return; this.turn(dx, dy); });
-    add(c, 'contextmenu', (e) => e.preventDefault()); add(c, 'wheel', (e) => { e.preventDefault(); this.hold((WALK.at + (e.deltaY > 0 ? 1 : 8)) % 9); }, {passive: false});
+    add(c, 'pointerdown', (e) => { c.focus({preventScroll: true}); if (e.pointerType === 'touch') { touch = [e.clientX, e.clientY]; this.hint.hidden = true; } else if (!this.locked && e.button === 0) this.grab(); });
+    add(c, 'mousedown', (e) => { if (!this.locked) return; e.preventDefault(); this.down('Mouse' + e.button, e); }); add(window, 'mouseup', (e) => { if (this.locked) e.preventDefault(); this.up('Mouse' + e.button); });
+    add(window, 'pointerup', () => { touch = null; }); add(window, 'blur', () => { clearInterval(this.repeat); this.keys.clear(); });
+    add(c, 'pointermove', (e) => { let dx, dy; if (this.locked) { if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; const k = CONTROLS.speed / 100; dx = e.movementX * k * (CONTROLS.flipX ? -1 : 1); dy = e.movementY * k * (CONTROLS.flipY ? -1 : 1); } else if (touch) { dx = (touch[0] - e.clientX) * -2; dy = (touch[1] - e.clientY) * -2; touch = [e.clientX, e.clientY]; } else return; this.turn(dx, dy); });
+    add(c, 'contextmenu', (e) => e.preventDefault()); add(c, 'wheel', (e) => { e.preventDefault(); const d = e.deltaY || e.deltaX; if (d) this.hold((WALK.at + (d > 0 !== CONTROLS.flipWheel ? 1 : 8)) % 9); }, {passive: false});
     add(c, 'keydown', (e) => {
-      if (e.altKey || e.metaKey) return; const n = '123456789'.indexOf(e.key), k = e.key.toLowerCase(); if (e.ctrlKey && (k === 'z' || k === 'y')) { e.preventDefault(); act(() => (k === 'z' ? this.pen.back() : this.pen.again()))(); return; }
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.press(e.code); this.keys.add(e.code); return; } if (e.repeat) return;
-      if (n >= 0) this.hold(n); else if (k === 'e') { e.preventDefault(); this.free(); this.things(); } else if (k === 'f') { this.fly = !this.fly; this.tell(t(this.fly ? 'walk_flying' : 'walk_walking')); } else if (k === 't' || k === 'enter') { e.preventDefault(); this.free(); this.say(); } else if (k === 'v') { this.free(); this.leave(); } else if (k === 'h') showHeat(!TK.show); else if (k === 'c') { const a = this.aim(24), s = a && this.heatSpot(a.at[0], a.at[2], a.at[1]); if (s) { this.free(); act(() => openCause(s, L.dim))(); } else this.tell(t('tk_no_spot')); } else if (k === 'i') { e.preventDefault(); const a = this.aim(24), l = this.aimLiving(a ? a.far : 6); if (l || a) { this.free(); act(() => (l ? (l.kind === 'player' ? openPlayerData(l.n.name) : openCreatureData(l.n)) : this.openData(a.at[0], a.at[2], a.at[1])))(); } } else if (e.key === '[' || e.key === ']') { WALK.far = Math.max(3, Math.min(16, WALK.far + (e.key === ']' ? 1 : -1))); keepWalk(); this.tell(t('walk_far') + ' ' + WALK.far); }
+      if (e.altKey || e.metaKey) return; const k = e.key.toLowerCase(); if (e.ctrlKey && (k === 'z' || k === 'y')) { e.preventDefault(); act(() => (k === 'z' ? this.pen.back() : this.pen.again()))(); return; }
+      if (deedOf(e.code)) { e.preventDefault(); if (!e.repeat) this.down(e.code, e); }
     });
-    add(c, 'keyup', (e) => this.keys.delete(e.code));
+    add(c, 'keyup', (e) => this.up(e.code));
   }
+  on(...deeds) { return deeds.some((d) => this.keys.has('@' + d) || CONTROLS.keys[d].some((c) => this.keys.has(c))); }
+  down(code, e) { const d = deedOf(code); if (!d) return; this.keys.add(code); this.deed(d, code, e); }
+  up(code) { this.keys.delete(code); if (this.repeats === code) { clearInterval(this.repeat); this.repeats = ''; } }
+  /** What a key or a button of the mouse does at once. Walking looks only at what is held. */
+  deed(d, code, e) {
+    if (d === 'jump') { this.press(); return; }
+    if (d === 'dig' || d === 'use') { const work = () => { if (d === 'dig') this.dig(); else this.use(e); }; clearInterval(this.repeat); this.repeats = code; this.repeat = setInterval(work, d === 'dig' ? 260 : 230); work(); return; }
+    if (d === 'pick') this.pick(); else if (d.startsWith('bar')) this.hold(+d[3] - 1); else if (d === 'next') this.hold((WALK.at + 1) % 9); else if (d === 'prev') this.hold((WALK.at + 8) % 9);
+    else if (d === 'things') { this.free(); this.things(); } else if (d === 'fly') { this.fly = !this.fly; this.tell(t(this.fly ? 'walk_flying' : 'walk_walking')); } else if (d === 'chat') { this.free(); this.say(); } else if (d === 'leave') { this.free(); this.leave(); } else if (d === 'heat') showHeat(!TK.show);
+    else if (d === 'cause') { const a = this.aim(24), s = a && this.heatSpot(a.at[0], a.at[2], a.at[1]); if (s) { this.free(); act(() => openCause(s, L.dim))(); } else this.tell(t('tk_no_spot')); }
+    else if (d === 'data') { const a = this.aim(24), l = this.aimLiving(a ? a.far : 6); if (l || a) { this.free(); act(() => (l ? (l.kind === 'player' ? openPlayerData(l.n.name) : openCreatureData(l.n)) : this.openData(a.at[0], a.at[2], a.at[1])))(); } }
+    else if (d === 'far_less' || d === 'far_more') { WALK.far = Math.max(3, Math.min(16, WALK.far + (d === 'far_more' ? 1 : -1))); keepWalk(); this.tell(t('walk_far') + ' ' + WALK.far); }
+  }
+  settings() { this.free(); controlsWindow().then(() => { this.drawHint(); this.cv.focus({preventScroll: true}); }); }
+  drawHint() { const k = (...d) => d.map(firstKey).join(' '); this.hint.replaceChildren(h('b', {}, t('walk_click')), h('span', {}, t('walk_keys', k('forward', 'left', 'back', 'right'), k('jump'), k('dig'), k('use'), k('things'), k('chat')))); }
   grab() { try { const r = this.cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* turning works by dragging too */ } }
   free() { this.keys.clear(); clearInterval(this.repeat); if (document.pointerLockElement === this.cv) document.exitPointerLock(); }
   turn(dx, dy) { this.yaw = (this.yaw + dx * 0.0024) % (2 * Math.PI); this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch + dy * 0.0024)); }
-  press(code) { if (code === 'Space') { const n = performance.now(); if (n - this.spaceAt < 300) { this.fly = !this.fly; this.v[1] = 0; this.tell(t(this.fly ? 'walk_flying' : 'walk_walking')); this.spaceAt = 0; } else this.spaceAt = n; } }
+  press() { const n = performance.now(); if (n - this.spaceAt < 300) { this.fly = !this.fly; this.v[1] = 0; this.tell(t(this.fly ? 'walk_flying' : 'walk_walking')); this.spaceAt = 0; } else this.spaceAt = n; }
   tell(text) { this.word.textContent = text; this.word.classList.remove('on'); void this.word.offsetWidth; this.word.classList.add('on'); }
   hold(n) { WALK.at = n; keepWalk(); this.drawBar(); this.tell(itemTitle(blockName(WALK.bar[n]))); }
   drawBar() { this.bar.replaceChildren(...WALK.bar.map((s, i) => slot({id: blockName(s), n: 1}, () => { if (i === WALK.at) this.things(); else this.hold(i); this.cv.focus({preventScroll: true}); }, {'aria-pressed': String(i === WALK.at)}))); }
@@ -154,7 +168,7 @@ class Walk {
   }
   pick() { const a = this.aim(24); if (!a) return; WALK.bar[WALK.at] = STATES.list[a.id].replace(/\[.*(waterlogged|half=(upper|lower)).*\]$/, ''); keepWalk(); this.drawBar(); this.tell(lookOf(a.id).title); }
   use(e) {
-    if (this.p[1] === null) return; const a = this.aim(), l = this.aimLiving(a ? a.far : 6), sneak = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'); const menu = (items) => { this.free(); popup({clientX: innerWidth / 2, clientY: innerHeight / 2}, items); };
+    if (this.p[1] === null) return; const a = this.aim(), l = this.aimLiving(a ? a.far : 6), sneak = this.on('sneak'); const menu = (items) => { this.free(); popup({clientX: innerWidth / 2, clientY: innerHeight / 2}, items); };
     if (l) { menu(l.kind === 'player' ? playerItems(l.n) : this.residentItems(l.n)); return; } if (!a) return; const [x, y, z] = a.at, s = STATES.list[a.id], k = lookOf(a.id), p = {...k.props};
     if (!sneak) {
       if (/_sign$/.test(k.name)) { this.free(); act(() => this.openSign(x, y, z))(); return; } if (this.keepsThings(x, y, z)) { this.free(); act(() => this.openChest(x, y, z))(); return; }
@@ -174,10 +188,10 @@ class Walk {
   stand() { const x = Math.floor(this.p[0]), z = Math.floor(this.p[2]), v = this.land.column(x, z, L.dim.includes('nether') ? 100 : null); if (!v) { const c = this.land.chunk(x >> 4, z >> 4); if (c && c.none) { this.p[1] = 100; this.fly = true; } return; } const o = v.over.find(([, i]) => !lookOf(i).walk); this.p[1] = (o ? o[0] : v.y) + 1; for (let i = 0; i < 60 && this.hits(...this.p) !== null; i++) this.p[1]++; }
   move(dt) {
     if (this.p[1] === null) { this.stand(); return; } const c = this.land.chunk(Math.floor(this.p[0]) >> 4, Math.floor(this.p[2]) >> 4); if (!c || !c.ready && !c.none) return;
-    const on = (...l) => l.some((k) => this.keys.has(k)), f = (on('KeyW', 'ArrowUp') ? 1 : 0) - (on('KeyS', 'ArrowDown') ? 1 : 0), s = (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0), run = on('ControlLeft'), sneak = on('ShiftLeft', 'ShiftRight'), len = Math.hypot(f, s) || 1, inside = lookOf(Math.max(0, this.land.get(Math.floor(this.p[0]), Math.floor(this.p[1] + 0.4), Math.floor(this.p[2])))), wet = inside.liquid > 0, climbs = /:(ladder|vine|.*_vines.*|scaffolding)$/.test(inside.name);
+    const on = (d) => this.on(d), f = (on('forward') ? 1 : 0) - (on('back') ? 1 : 0), s = (on('right') ? 1 : 0) - (on('left') ? 1 : 0), run = on('run'), sneak = on('sneak'), len = Math.hypot(f, s) || 1, inside = lookOf(Math.max(0, this.land.get(Math.floor(this.p[0]), Math.floor(this.p[1] + 0.4), Math.floor(this.p[2])))), wet = inside.liquid > 0, climbs = /:(ladder|vine|.*_vines.*|scaffolding)$/.test(inside.name);
     const speed = this.fly ? (run ? 26 : 11) : wet ? 3 : sneak ? 1.4 : run ? 5.8 : 4.4, dx = Math.sin(this.yaw), dz = Math.cos(this.yaw), wx = (-dx * f - dz * s) / len * speed, wz = (dz * f - dx * s) / len * speed, soft = Math.min(1, dt * (this.fly || this.ground ? 14 : 5));
     this.v[0] += (wx - this.v[0]) * soft; this.v[2] += (wz - this.v[2]) * soft;
-    if (this.fly) this.v[1] += (((on('Space') ? 1 : 0) - (sneak ? 1 : 0)) * (run ? 18 : 9) - this.v[1]) * soft; else if (wet) this.v[1] += ((on('Space') ? 3.4 : -1.6) - this.v[1]) * Math.min(1, dt * 5); else if (climbs) this.v[1] = on('Space') || f > 0 ? 3 : sneak ? 0 : -2.4; else { this.v[1] = Math.max(-60, this.v[1] - 32 * dt); if (on('Space') && this.ground) { this.v[1] = 9; this.ground = false; } }
+    if (this.fly) this.v[1] += (((on('jump') ? 1 : 0) - (sneak ? 1 : 0)) * (run ? 18 : 9) - this.v[1]) * soft; else if (wet) this.v[1] += ((on('jump') ? 3.4 : -1.6) - this.v[1]) * Math.min(1, dt * 5); else if (climbs) this.v[1] = on('jump') || f > 0 ? 3 : sneak ? 0 : -2.4; else { this.v[1] = Math.max(-60, this.v[1] - 32 * dt); if (on('jump') && this.ground) { this.v[1] = 9; this.ground = false; } }
     const n = Math.max(1, Math.ceil(Math.max(...this.v.map(Math.abs)) * dt / 0.25));
     for (let i = 0; i < n; i++) {
       const q = dt / n, p = this.p; for (const a of [0, 2]) { const was = p[a]; p[a] += this.v[a] * q; const h_ = this.hits(...p); if (h_ !== null) { if ((this.ground || wet) && h_ - p[1] <= 0.6 && this.hits(p[0], h_ + 0.001, p[2]) === null) p[1] = h_ + 0.001; else { p[a] = was; this.v[a] = 0; } } }

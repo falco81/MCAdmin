@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.6 (2026-12-29)
+
+* Keys and buttons of the mouse of the 3D walk can be changed, and there is the sensitivity of the mouse and inverted axes and
+  wheel. The server remembers them for every administrator, so they are the same in every browser and on every address
+* Fixed players whose names were only numbers. The game mixes answers for commands that come at the same time, and parts of
+  identifiers of creatures got into the list of players. Commands now wait for each other. The false players are removed
+  from the history when the service starts. Restart the instance after the update
+
 ## 1.0.5 (2026-12-29)
 
 * Fixed "The game does not answer: EOF": commands for the remote console are sent one by one, because the game closes the

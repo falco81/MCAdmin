@@ -10,12 +10,13 @@ import (
 	"time"
 )
 
-// rcon is one connection to the remote console of the game. It is used only inside this machine.
 // longCommand: the game reads a packet of at most 1460 bytes, longer commands go to its console.
 const longCommand = 1400
 
+// rcon is one connection to the remote console of the game. It is used only inside this machine.
 type rcon struct {
 	addr, password string
+	turn           *sync.Mutex // shared by all connections to one game
 	mu             sync.Mutex
 	c              net.Conn
 	id             int32
@@ -87,6 +88,12 @@ func (r *rcon) run(command string) (string, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// The game collects answers for all connections in one place. Two commands at once would get
+	// mixed answers, for example identifiers of creatures among names of players.
+	if r.turn != nil {
+		r.turn.Lock()
+		defer r.turn.Unlock()
+	}
 	if r.c == nil {
 		if err := r.open(); err != nil {
 			return "", err

@@ -66,6 +66,42 @@ type visit struct {
 	dead  bool
 }
 
+var onlyDigits = regexp.MustCompile(`^[0-9]+$`)
+
+// notPlayer recognizes numbers that versions before 1.0.6 took for names of players. An instance that has
+// not been restarted since still sends them.
+func notPlayer(p Player) bool { return p.UUID == "" && p.IP == "" && onlyDigits.MatchString(p.Name) }
+
+// dropNumbers removes such players from the history. Nobody who has an address, wrote something or was given
+// anything by an administrator is touched.
+func (s *server) dropNumbers() error {
+	const which = ` REGEXP '^[0-9]+$' AND NOT EXISTS (SELECT 1 FROM visits v WHERE v.player=p.player AND v.ip<>'') AND NOT EXISTS (SELECT 1 FROM chat c WHERE c.player=p.player AND c.kind NOT IN ('join','leave')) AND p.role='' AND p.note=''`
+	rows, err := s.db.db.Query(`SELECT p.player FROM players p WHERE p.player` + which)
+	if err != nil {
+		return err
+	}
+	var all []string
+	for rows.Next() {
+		var k string
+		if err = rows.Scan(&k); err != nil {
+			break
+		}
+		all = append(all, k)
+	}
+	rows.Close()
+	for _, k := range all {
+		for _, q := range []string{`DELETE FROM chat WHERE player=?`, `DELETE FROM visits WHERE player=?`, `DELETE FROM players WHERE player=?`} {
+			if err == nil {
+				_, err = s.db.db.Exec(q, k)
+			}
+		}
+	}
+	if len(all) > 0 {
+		log.Printf("history: removed %d players that were only numbers from answers of the game", len(all))
+	}
+	return err
+}
+
 // closeVisits ends the visits that were open when the web service stopped. Those of players who are
 // still here go on, see seen.
 func (s *server) closeVisits() error {

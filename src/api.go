@@ -212,8 +212,19 @@ func (s *server) routes() http.Handler {
 	})
 }
 
+// controlsOption keeps the keys and the mouse of an administrator, the same in every browser.
+func controlsOption(id int64) string { return "controls:" + strconv.FormatInt(id, 10) }
+
 func (s *server) me(w http.ResponseWriter, r *http.Request, a *Admin) {
-	reply(w, map[string]any{"name": a.Name, "lang": a.Lang, "version": version})
+	controls, err := s.db.option(controlsOption(a.ID))
+	if err != nil {
+		oops(w, err)
+		return
+	}
+	if controls == "" {
+		controls = "{}"
+	}
+	reply(w, map[string]any{"name": a.Name, "lang": a.Lang, "version": version, "controls": json.RawMessage(controls)})
 }
 
 func (s *server) log(a *Admin, action, format string, v ...any) {
@@ -567,6 +578,7 @@ func (s *server) postAdmin(w http.ResponseWriter, r *http.Request, a *Admin) {
 			oops(w, err)
 			return
 		}
+		s.db.db.Exec(`DELETE FROM options WHERE name=?`, controlsOption(in.ID))
 		s.log(a, "delete_admin", "%s", name)
 	default:
 		fail(w, http.StatusBadRequest, "bad_request")
@@ -576,9 +588,23 @@ func (s *server) postAdmin(w http.ResponseWriter, r *http.Request, a *Admin) {
 }
 
 func (s *server) postProfile(w http.ResponseWriter, r *http.Request, a *Admin) {
-	var in struct{ Lang, Old, New, Repeat string }
+	var in struct {
+		Lang, Old, New, Repeat string
+		Controls               map[string]any
+	}
 	if !readJSON(w, r, &in) {
 		return
+	}
+	if in.Controls != nil {
+		b, _ := json.Marshal(in.Controls)
+		if len(b) > 8000 {
+			fail(w, http.StatusBadRequest, "bad_value")
+			return
+		}
+		if err := s.db.setOption(controlsOption(a.ID), string(b)); err != nil {
+			oops(w, err)
+			return
+		}
 	}
 	if in.Lang == "en" || in.Lang == "cs" {
 		if _, err := s.db.db.Exec(`UPDATE admins SET lang=? WHERE id=?`, in.Lang, a.ID); err != nil {

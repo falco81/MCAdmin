@@ -179,6 +179,9 @@ func serve(ctx context.Context, cfg *Config, db *store) error {
 	if err := s.closeVisits(); err != nil {
 		return err
 	}
+	if err := s.dropNumbers(); err != nil {
+		return err
+	}
 	if err := s.db.seedTemplates(false); err != nil {
 		return err
 	}

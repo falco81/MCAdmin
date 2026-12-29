@@ -302,6 +302,7 @@ func (g *Game) listen(c net.Conn) {
 			if json.Unmarshal(m.State, st) != nil {
 				continue
 			}
+			st.Players = slices.DeleteFunc(st.Players, notPlayer)
 			sure := g.verified()
 			for i := range st.Players {
 				st.Players[i].IP, st.Players[i].Sure = bareIP(st.Players[i].IP), sure

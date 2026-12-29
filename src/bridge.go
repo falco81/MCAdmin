@@ -69,9 +69,10 @@ func (b *bridge) run() {
 	if !b.since("1.13") {
 		b.r.fromGame("trouble\t" + folds.Replace("Minecraft "+b.mc+" is older than 1.13: the console, chat, players and files work, the world cannot be watched or edited."))
 	}
-	b.work = &rcon{addr: b.addr, password: b.password, long: b.long}
-	b.look = &rcon{addr: b.addr, password: b.password}
-	b.scene = &rcon{addr: b.addr, password: b.password}
+	turn := &sync.Mutex{}
+	b.work = &rcon{addr: b.addr, password: b.password, turn: turn, long: b.long}
+	b.look = &rcon{addr: b.addr, password: b.password, turn: turn}
+	b.scene = &rcon{addr: b.addr, password: b.password, turn: turn}
 	b.mu.Lock()
 	b.people = map[string]*body{}
 	if b.next == 0 {
@@ -191,25 +192,31 @@ func (b *bridge) body(name string) *body {
 	return p
 }
 
+// playersIn reads the answer of the command list. An answer with more names than players is not a list.
+func playersIn(s string) (here map[string]bool, most int, ok bool) {
+	m := listAnswer.FindStringSubmatch(s)
+	if m == nil {
+		return nil, 0, false
+	}
+	here = map[string]bool{}
+	for _, n := range strings.Split(m[3], ",") {
+		if f := strings.Fields(n); len(f) > 0 && playerForm.MatchString(f[len(f)-1]) { // a prefix of a rank may stand in front of the name
+			here[f[len(f)-1]] = true
+		}
+	}
+	count, _ := strconv.Atoi(m[1])
+	most, _ = strconv.Atoi(m[2])
+	return here, most, len(here) <= count
+}
+
 func (b *bridge) glance(i int) error {
 	s, err := b.look.run("list")
 	if err != nil {
 		return err
 	}
-	if m := listAnswer.FindStringSubmatch(s); m != nil {
-		here := map[string]bool{}
-		for _, n := range strings.Split(m[3], ",") {
-			if n = strings.TrimSpace(n); n != "" {
-				if f := strings.Fields(n); len(f) > 0 { // a prefix of a rank may stand in front of the name
-					n = f[len(f)-1]
-				}
-				if playerForm.MatchString(n) {
-					here[n] = true
-				}
-			}
-		}
+	if here, most, ok := playersIn(s); ok {
 		b.mu.Lock()
-		b.facts.Max, _ = strconv.Atoi(m[2])
+		b.facts.Max = most
 		maps.DeleteFunc(b.people, func(n string, _ *body) bool { return !here[n] })
 		for n := range here {
 			b.body(n)

@@ -153,6 +153,7 @@ Players do not need anything. Honestly said:
 
 * The 3D walk is **not a real player**: a browser cannot join a game with Java mods. Changes are made by commands of the game. Players
   see you as a figure with your name.
+* Keys, buttons of the mouse, its sensitivity and inverted axes are set by **Controls** in the walk. They belong to your account.
 * What players build appears after the game saves the world, about every 20 seconds while somebody watches. Players and creatures move at once.
 * Pictures of blocks and things come from the game itself (one click on the page **Updates**) and from the installed mods. Special
   shapes that mods draw by a program are simplified.
