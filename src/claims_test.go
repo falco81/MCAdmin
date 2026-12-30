@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"testing"
@@ -62,6 +65,34 @@ func TestClaims(t *testing.T) {
 	}
 	if x, z := placeOf(-2<<32 | 7); x != 7 || z != -2 {
 		t.Error(x, z)
+	}
+}
+
+func TestForced(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "data"), 0755)
+	at := func(x, z int32) uint64 { return uint64(uint32(x)) | uint64(uint32(z))<<32 }
+	name := func(kind byte, n string) []byte { return append([]byte{kind, 0, byte(len(n))}, n...) }
+	join := func(l ...[]byte) []byte { return bytes.Join(l, nil) }
+	be := binary.BigEndian
+	forced := join(name(12, "Forced"), []byte{0, 0, 0, 2}, be.AppendUint64(nil, at(3, -2)), be.AppendUint64(nil, at(-7, 9)))
+	ticket := func(kind string, x, z int32) []byte {
+		return join(name(8, "type"), []byte{0, byte(len(kind))}, []byte(kind), name(11, "chunk_pos"), []byte{0, 0, 0, 2}, be.AppendUint32(nil, uint32(x)), be.AppendUint32(nil, uint32(z)), []byte{0})
+	}
+	tickets := join(name(9, "tickets"), []byte{10, 0, 0, 0, 3}, ticket("minecraft:forced", 3, -2), ticket("minecraft:forced", -7, 9), ticket("minecraft:portal", 1, 1))
+	for _, c := range [][]byte{forced, tickets} {
+		var f bytes.Buffer
+		z := gzip.NewWriter(&f)
+		z.Write(join(name(10, ""), name(10, "data"), c, []byte{0, 0}))
+		z.Close()
+		if err := os.WriteFile(filepath.Join(dir, "data", "chunks.dat"), f.Bytes(), 0644); err != nil {
+			t.Fatal(err)
+		}
+		b := &claimBook{marks: map[claimPlace]*claimMark{{"d:d", 3, -2}: {0, false, false}}, teams: []*claimTeam{{Key: "ftb:1", Kind: "ftb"}}}
+		b.forced("d:d", dir)
+		if len(b.marks) != 2 || !b.marks[claimPlace{"d:d", 3, -2}].loaded || b.marks[claimPlace{"d:d", -7, 9}] == nil {
+			t.Errorf("%+v", b.marks)
+		}
 	}
 }
 

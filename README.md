@@ -159,8 +159,9 @@ Players do not need anything. Honestly said:
 * **Claims** on the map: "loaded" are chunks loaded permanently, the dashed line is what the game loads around players.
   Claims of FTB Chunks are changed right on the map: choose a tool and drag over chunks, or press the right button. It goes through
   commands of the mod, so the limit of the owner counts; extra chunks are given in the menu of the team, while the player is in the
-  game. **Keep loaded** uses the command `/forceload` of the game and works without the mod. Claims of other mods are only shown.
-* A click into the map of any kind opens a menu: go there in 3D, bring a player there, watch the place. **Move to a place on the
+  game. **Keep loaded** uses the command `/forceload` of the game and works without the mod; chosen for a player, the chunks are claimed
+  for them too, and while somebody of the team is in the game, the mod is told as well, so that it shows on their map. Claims of other mods are only shown.
+* The left button only moves a map, the right one opens a menu (a tap on a touch screen): go there in 3D, bring a player there, watch the place. **Move to a place on the
   map** in the menu of a player or a creature waits for a click on the map or on the small map.
 * Operators, the whitelist and bans belong to one instance and are on its page **Access**. Players and roles are common.
 * Keys, buttons of the mouse, its sensitivity and inverted axes are set by **Controls** in the walk. They belong to your account.

@@ -694,7 +694,7 @@ const TEXT = {
   search: ['Search', 'Hledat'],
   // map
   names: ['Names', 'Jména'],
-  map_hint: ['Drag to move, the wheel zooms, a click opens a menu.', 'Tažením posouváš, kolečkem přibližuješ, kliknutí otevře nabídku.'],
+  map_hint: ['Drag to move, the wheel zooms, the right button opens a menu.', 'Tažením posouváš, kolečkem přibližuješ, pravé tlačítko otevře nabídku.'],
   map_first: ['No part of this dimension has been saved yet. It appears after somebody visits it.', 'Z této dimenze se zatím nic neuložilo. Objeví se, až ji někdo navštíví.'],
   set_spawn: ['Move the spawn point here', 'Přesunout sem místo oživení'],
   set_spawn_help: ['New players and those without a bed appear here.', 'Objeví se tu noví hráči a ti, kdo nemají postel.'],
@@ -2515,6 +2515,8 @@ const TEXT = {
   e_claims_team: ['This team no longer exists.', 'Tento tým už neexistuje.'],
   e_claims_other: ['These chunks are claimed by another mod, MCAdmin edits only FTB Chunks.', 'Tyto chunky zabírá jiný mod, MCAdmin umí upravovat jen FTB Chunks.'],
   claims_choose: ['Choose a player', 'Vyber hráče'],
+  claims_no_owner: ['Leave owners as they are', 'Majitele neměnit'],
+  claims_load_too: ['Keep them loaded too', 'Rovnou je i trvale načítat'],
   claims_nothing: ['Nobody has claimed a chunk here.', 'Tady nikdo žádný chunk zabraný nemá.'],
   claims_take: ['Take {0} chunks from their owners?', 'Vzít chunky ({0}) jejich majitelům?'],
   claims_free: ['Release {0} chunks?', 'Uvolnit chunky ({0})?'],

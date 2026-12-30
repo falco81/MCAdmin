@@ -12,18 +12,18 @@ const whoBody = (v) => (v[0] === 't' ? {team: v.slice(1)} : {who: v.slice(1)});
 async function claimsDo(action, dim, box, who) {
   const d = claimsNow(), n = box ? (box[2] - box[0] + 1) * (box[3] - box[1] + 1) : 0; if (CE.busy) return; if (d && n > d.most) throw new ApiError(t('e_claims_many'));
   if (action === 'claim' && !who) throw new ApiError(t('claims_choose'));
-  if (box && (action === 'claim' || action === 'release')) {
-    const m = CL.at.get(dim), to = action === 'claim' ? d.teams.findIndex((x) => who === 't' + x.key || who === 'p' + x.name) : -1, l = m ? [...m.values()].filter((c) => c.x >= box[0] && c.x <= box[2] && c.z >= box[1] && c.z <= box[3] && c.n !== to && d.teams[c.n].kind === 'ftb') : [];
+  const gives = action === 'claim' || action === 'load' && !!who; if (box && (gives || action === 'release')) {
+    const m = CL.at.get(dim), to = gives ? d.teams.findIndex((x) => who === 't' + x.key || who === 'p' + x.name) : -1, l = m ? [...m.values()].filter((c) => c.x >= box[0] && c.x <= box[2] && c.z >= box[1] && c.z <= box[3] && c.n !== to && d.teams[c.n].kind === 'ftb') : [];
     if (action === 'release' && !l.length) { toast(t('claims_nothing')); return; }
-    if (action === 'claim' && l.length || l.length > 1) { const names = [...new Set(l.map((c) => claimName(d.teams[c.n])))].join(', '); if (!await sure(t(action === 'claim' ? 'claims_take' : 'claims_free', num(l.length)), t('claims_theirs', names), t(action === 'claim' ? 'claims_t_claim' : 'claims_t_release'))) return; }
+    if (gives && l.length || l.length > 1) { const names = [...new Set(l.map((c) => claimName(d.teams[c.n])))].join(', '); if (!await sure(t(gives ? 'claims_take' : 'claims_free', num(l.length)), t('claims_theirs', names), t(gives ? 'claims_t_claim' : 'claims_t_release'))) return; }
   }
   CE.busy = true; if (M.page) M.page.paint();
   try { const r = await sapi('world/claims', {action, dim, box: box || [0, 0, 0, 0], ...(who ? whoBody(who) : {})}); toast(r.refused ? t('claims_refused', num(r.refused)) : t('claims_done'), !!r.refused); } finally { CE.busy = false; if (M.page && M.page.claims) await M.page.claims(); else await loadClaims(); }
 }
 async function claimFor(x, y, dim) {
   const [cx, cz] = chunkAt(x, y), l = claimWho(); if (!l.length) throw new ApiError(t('claims_nobody')); keepWho(l); if (!CE.who) CE.who = l[0][0];
-  const r = await ask({title: t('claims_give'), help: t('claims_limit_help'), ok: t('claims_t_claim'), fields: h('div', {class: 'pair'}, field(t('claims_owner'), choose(CE.who, l, () => {}, {name: 'who'})), field(t('claims_size'), choose(0, [0, 1, 2, 3, 4, 7].map((n) => [n, `${2 * n + 1} × ${2 * n + 1}`]), () => {}, {name: 'n'})))});
-  if (r) { CE.who = r.who; CE.name = (l.find(([q]) => q === r.who) || [])[1]; await claimsDo('claim', dim, [cx - +r.n, cz - +r.n, cx + +r.n, cz + +r.n], r.who); }
+  const r = await ask({title: t('claims_give'), help: t('claims_limit_help'), ok: t('claims_t_claim'), fields: h('div', {class: 'pair'}, field(t('claims_owner'), choose(CE.who, l, () => {}, {name: 'who'})), field(t('claims_size'), choose(0, [0, 1, 2, 3, 4, 7].map((n) => [n, `${2 * n + 1} × ${2 * n + 1}`]), () => {}, {name: 'n'})), h('label', {class: 'row nowrap'}, h('input', {type: 'checkbox', name: 'load'}), t('claims_load_too')))});
+  if (r) { CE.who = r.who; CE.name = (l.find(([q]) => q === r.who) || [])[1]; await claimsDo(r.load ? 'load' : 'claim', dim, [cx - +r.n, cz - +r.n, cx + +r.n, cz + +r.n], r.who); }
 }
 /** A player becomes a team with the first claim, and only a player again after the last one. */
 function keepWho(l) { if (!CE.who || l.some(([v]) => v === CE.who)) return; const x = l.find(([, name]) => name === CE.name); CE.who = x ? x[0] : ''; }
@@ -43,7 +43,7 @@ const teamItems = (x) => { const all = [x.name, ...(x.members || [])], on = (gam
 function claimTools(redo) {
   const d = claimsNow(), l = claimWho(), pick = (k) => { CE.tool = CE.tool === k ? '' : k; CE.from = CE.to = null; redo(); }; keepWho(l);
   return h('div', {class: 'claims-tools'}, h('div', {class: 'chips'}, [d.ftb && 'claim', d.ftb && 'release', 'load', 'unload'].filter(Boolean).map((k) => h('button', {type: 'button', class: 'chip', 'aria-pressed': String(CE.tool === k), 'data-focus': 'ce-' + k, onclick: () => pick(k)}, t('claims_t_' + k)))),
-    CE.tool === 'claim' ? choose(CE.who, [['', t('claims_choose')], ...l], (v) => { CE.who = v; CE.name = (l.find(([q]) => q === v) || [])[1]; }, {'aria-label': t('claims_owner'), 'data-focus': 'ce-who'}) : null, h('div', {class: 'soft hint'}, t(CE.tool ? 'claims_drag' : d.ftb ? 'claims_tools_help' : 'claims_no_mod')));
+    CE.tool === 'claim' || CE.tool === 'load' && d.ftb ? choose(CE.who, [['', t(CE.tool === 'load' ? 'claims_no_owner' : 'claims_choose')], ...l], (v) => { CE.who = v; CE.name = (l.find(([q]) => q === v) || [])[1]; }, {'aria-label': t('claims_owner'), 'data-focus': 'ce-who'}) : null, h('div', {class: 'soft hint'}, t(CE.tool ? 'claims_drag' : d.ftb ? 'claims_tools_help' : 'claims_no_mod')));
 }
 const claimColour = (x) => x.colour || (x.kind === 'game' ? '#9fb4c4' : nameColour(x.key));
 const claimName = (x) => x.kind === 'game' ? t('claims_game') : x.kind === 'mod' ? t('claims_mod', x.name) : x.name;

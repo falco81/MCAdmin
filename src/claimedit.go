@@ -129,6 +129,25 @@ func (b *bridge) editClaims(what string, a *arguments) (any, error) {
 			}
 		}
 		return nil, last
+	case "claimsload": // the mod loads or leaves chunks of a player who is in the game
+		n, dim, verb := a.text(), a.dim(), map[bool]string{true: "load", false: "unload"}[a.on()]
+		var chunks [][2]int
+		if !accessName.MatchString(n) || json.Unmarshal([]byte(a.text()), &chunks) != nil || len(chunks) > maxClaimEdit {
+			return nil, errValue
+		}
+		out := claimResult{}
+		for _, c := range chunks {
+			s, err := b.do(fmt.Sprintf("execute as %s in %s positioned %d 64 %d run ftbchunks %s 0", n, dim, c[0]*16+8, c[1]*16+8, verb))
+			if err != nil {
+				return nil, err
+			}
+			if claimCount(s) != 0 {
+				out.Done++
+			} else {
+				out.Refused = append(out.Refused, c)
+			}
+		}
+		return out, nil
 	case "claimsextra": // chunks over the usual limit
 		n := a.text()
 		if !accessName.MatchString(n) {
@@ -242,12 +261,8 @@ func (s *server) postClaims(w http.ResponseWriter, r *http.Request, a *Admin, g 
 		return out
 	}
 	res := claimResult{}
-	switch in.Action {
-	case "claim":
-		if in.Who == "" && in.Team == "" {
-			bad("bad_value")
-			return
-		}
+	// assign gives all chunks of the box to the chosen team or player
+	assign := func() error {
 		all := mine(func(*claimMark) bool { return true })
 		for n, l := range all {
 			if n == team && n >= 0 { // it is theirs already
@@ -255,8 +270,7 @@ func (s *server) postClaims(w http.ResponseWriter, r *http.Request, a *Admin, g 
 			}
 			if n >= 0 {
 				if b.teams[n].Kind != "ftb" {
-					bad("claims_other")
-					return
+					return &refusal{"claims_other", ""}
 				}
 				if _, err = claims("unclaim_as", teamWords(b.teams[n]), l); err != nil {
 					break
@@ -277,6 +291,34 @@ func (s *server) postClaims(w http.ResponseWriter, r *http.Request, a *Admin, g 
 			res.Done += part.Done
 			res.Refused = append(res.Refused, part.Refused...)
 		}
+		return err
+	}
+	// member is somebody of the team who is in the game now
+	member := func(words []string) string {
+		if st := g.now(); st != nil {
+			for i := range st.Players {
+				if slices.ContainsFunc(words, func(w string) bool { return strings.EqualFold(w, st.Players[i].Name) }) {
+					return st.Players[i].Name
+				}
+			}
+		}
+		return ""
+	}
+	byMod := func(words []string, on bool, l [][2]int) (part claimResult, ok bool) {
+		n := member(words)
+		if n == "" || len(l) == 0 {
+			return
+		}
+		v, err := g.ask(r.Context(), "claimsload", n, in.Dim, on, list(l))
+		return part, err == nil && json.Unmarshal(v, &part) == nil
+	}
+	switch in.Action {
+	case "claim":
+		if in.Who == "" && in.Team == "" {
+			bad("bad_value")
+			return
+		}
+		err = assign()
 	case "release":
 		for n, l := range mine(func(*claimMark) bool { return true }) {
 			if n < 0 {
@@ -294,24 +336,55 @@ func (s *server) postClaims(w http.ResponseWriter, r *http.Request, a *Admin, g 
 			res.Refused = append(res.Refused, part.Refused...)
 		}
 	case "load":
-		if err = keep(true); err == nil {
-			res.Done = (x1 - x0 + 1) * (z1 - z0 + 1)
+		if in.Who != "" || in.Team != "" {
+			if err = assign(); err != nil {
+				break
+			}
 		}
+		// The game keeps them loaded always. The mod is told too, so that players see it on their map; it can be done
+		// only for somebody who is in the game.
+		if err = keep(true); err != nil {
+			break
+		}
+		if in.Who != "" || in.Team != "" {
+			l := [][2]int{}
+			for z := z0; z <= z1; z++ {
+				for x := x0; x <= x1; x++ {
+					if !slices.Contains(res.Refused, [2]int{x, z}) {
+						l = append(l, [2]int{x, z})
+					}
+				}
+			}
+			byMod(words, true, l)
+		} else {
+			for n, l := range mine(func(m *claimMark) bool { return !m.own }) {
+				if n >= 0 && b.teams[n].Kind == "ftb" {
+					byMod(teamWords(b.teams[n]), true, l)
+				}
+			}
+		}
+		res.Done = (x1 - x0 + 1) * (z1 - z0 + 1)
 	case "unload":
 		if err = keep(false); err != nil {
 			break
 		}
 		res.Done = (x1 - x0 + 1) * (z1 - z0 + 1)
-		// The mod can switch off loading of one chunk only for a player in the game, claiming anew does the same.
 		for n, l := range mine(func(m *claimMark) bool { return m.own }) {
 			if n < 0 || b.teams[n].Kind != "ftb" {
 				continue
 			}
-			if _, err = claims("unclaim_as", teamWords(b.teams[n]), l); err != nil {
+			names := teamWords(b.teams[n])
+			if part, ok := byMod(names, false, l); ok {
+				if l = part.Refused; len(l) == 0 {
+					continue
+				}
+			}
+			// Nobody of them is in the game: claiming anew switches loading off too.
+			if _, err = claims("unclaim_as", names, l); err != nil {
 				break
 			}
 			var part claimResult
-			if part, err = claims("claim_as", teamWords(b.teams[n]), l); err != nil {
+			if part, err = claims("claim_as", names, l); err != nil {
 				break
 			}
 			res.Refused = append(res.Refused, part.Refused...)

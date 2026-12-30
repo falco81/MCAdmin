@@ -511,7 +511,7 @@ const players = {
   ban: (p) => banForm({name: p.name, ip: bareAddress(p.ip), server: S.at})
 };
 const bareAddress = (ip) => (ip || '').replace(/^\[?(.*?)\]?:\d+$/, '$1');
-const playerItems = (p) => [p.name, [t('write'), () => players.write(p)], [t('pl_open'), () => pickPerson(p.name.toLowerCase())], [t('watch_live'), () => watchAt(p.x, p.y, p.name, p.dim, p.h)], [t('show_on_map'), () => showOnMap(p.x, p.y, p.dim)], [t('inventory'), () => players.inventory(p)], [t('nbt_all') + '…', () => openPlayerData(p.name)], null,
+const playerItems = (p) => [p.name, [t('write'), () => players.write(p)], [t('pl_open'), () => pickPerson(p.name.toLowerCase())], [t('watch_live'), () => watchAt(p.x, p.y, p.name, p.dim, p.h)], [t('go_here_3d'), () => walkTo(p.x, p.y, p.dim, p.h)], [t('show_on_map'), () => showOnMap(p.x, p.y, p.dim)], [t('inventory'), () => players.inventory(p)], [t('nbt_all') + '…', () => openPlayerData(p.name)], null,
   [t('give'), () => players.give(p)], [t('heal'), () => doAction('heal', {...who(p), value: Math.max(1, p.lifeMax)}, 'healed')], [t('buff_give'), () => players.buff(p)], [t('teleport'), () => players.teleport(p)], [t('player_place'), () => carryNow({kind: 'player', id: p.id, name: p.name})], [t('level_set'), () => players.level(p)], ...GAME_MODES.filter((m) => m !== p.mode).map((m) => [t('gm_to', t('gm_' + m)), () => players.mode(p, m)]), [t('copy_address'), () => copyText(bareAddress(p.ip))], null, ...accessItems(p.name, S.at),
   [t('kill_player'), () => players.kill(p), 'bad'], [t('kick'), () => players.kick(p), 'bad'], [t('ban'), () => players.ban(p), 'bad']];
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.2 (2026-12-30)
+
+* Permanently loaded chunks are shown again: the list of the game was not read, so nothing appeared after **Keep loaded**
+* **Keep loaded** can be chosen for a player: chunks are claimed for them and counted at their name. When somebody of the team is in
+  the game, FTB Chunks loads them too and shows it on the map of the mod
+* Live game: a click anywhere opened the menu of the same creature, because its height was taken for its size. That hid the menu of
+  places with **Go here in 3D** and teleporting
+* The left button only moves maps, menus are opened by the right one (or by a tap)
+* **Go here in 3D** is also in the menu of players and creatures, and players can be teleported to a creature
+
 ## 1.1.1 (2026-12-30)
 
 * Claims are edited on the map: claim chunks for any player, give them to another one, release them and keep them loaded, by dragging

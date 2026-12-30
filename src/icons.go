@@ -328,7 +328,9 @@ func (k *iconMaker) node(raw json.RawMessage, item string, depth int) *iconModel
 	return k.node(x.OnTrue, item, depth+1)
 }
 
-func plainColour(v int64) color.NRGBA { return color.NRGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255} }
+func plainColour(v int64) color.NRGBA {
+	return color.NRGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255}
+}
 
 var (
 	white      = plainColour(0xffffff)

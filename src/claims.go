@@ -251,6 +251,25 @@ func (b *claimBook) openClaims(world string) {
 // placeOf reads the place of a chunk from one number.
 func placeOf(n int64) (x, z int) { return int(int32(n)), int(int32(n >> 32)) }
 
+// numbersOf reads a list of numbers. The game writes them as an array of its own kind.
+func numbersOf(v any) (out []int64) {
+	switch l := v.(type) {
+	case []uint64:
+		for _, n := range l {
+			out = append(out, int64(n))
+		}
+	case []int32:
+		for _, n := range l {
+			out = append(out, int64(n))
+		}
+	case []any:
+		for _, n := range l {
+			out = append(out, asInt(n))
+		}
+	}
+	return
+}
+
 func (b *claimBook) forced(dim, dir string) {
 	c, err := readNBTFile(filepath.Join(dir, "data", "chunks.dat"))
 	if err != nil {
@@ -268,22 +287,20 @@ func (b *claimBook) forced(dim, dir string) {
 		}
 		b.put(b.team(t), claimPlace{dim, x, z}, true)
 	}
-	if l, ok := data["Forced"].([]any); ok {
-		for _, v := range l {
-			x, z := placeOf(asInt(v))
-			put("", x, z)
-		}
+	for _, n := range numbersOf(data["Forced"]) {
+		x, z := placeOf(n)
+		put("", x, z)
 	}
 	if l, ok := data["tickets"].([]any); ok { // since 1.21.5
 		for _, v := range l {
 			m, _ := v.(compound)
 			_, kind := spaced(asText(m["type"]))
-			if p, ok := m["chunk_pos"].([]any); ok && len(p) == 2 && !slices.Contains([]string{"player_loading", "player_simulation", "portal", "ender_pearl", "dragon", "start", "player_spawn", "unknown"}, kind) {
+			if p := numbersOf(m["chunk_pos"]); len(p) == 2 && !slices.Contains([]string{"player_loading", "player_simulation", "portal", "ender_pearl", "dragon", "start", "player_spawn", "unknown"}, kind) {
 				mod, _ := spaced(asText(m["type"]))
 				if mod == "minecraft" {
 					mod = ""
 				}
-				put(mod, int(asInt(p[0])), int(asInt(p[1])))
+				put(mod, int(p[0]), int(p[1]))
 			}
 		}
 	}
