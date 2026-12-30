@@ -98,6 +98,7 @@ func (g *Game) findKinds(ids []string, l *library) {
 	defer stop()
 	for _, id := range ids {
 		k, err := searchKind(kinds, g.kinds.isWrong, g.kinds.setWrong, func(l []string) (string, error) {
+			time.Sleep(300 * time.Millisecond) // the console has more important things to do
 			b, err := g.ask(ctx, "noneof", id, strings.Join(l, ","))
 			var s string
 			if err == nil {

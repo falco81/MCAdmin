@@ -22,10 +22,14 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -73,6 +77,22 @@ type library struct {
 	Traits   map[string]string     `json:"traits"` // attributes
 	Biomes   map[string]string     `json:"biomes"`
 	Vanilla  bool                  `json:"vanilla"` // pictures of the game itself are there
+
+	colourOnce sync.Once
+	colour     string
+}
+
+// colours changes only when maps would look different.
+func (l *library) colours() string {
+	l.colourOnce.Do(func() {
+		h := sha256.New()
+		for _, id := range slices.Sorted(keysOf(l.Blocks)) {
+			b := l.Blocks[id]
+			fmt.Fprintln(h, id, b.K, b.C, b.I, b.A, b.W)
+		}
+		l.colour = hex.EncodeToString(h.Sum(nil)[:10])
+	})
+	return l.colour
 }
 
 type libraryState struct {
@@ -80,6 +100,8 @@ type libraryState struct {
 	hash    string
 	lib     *library
 	checked time.Time
+	job     *libraryJob
+	part    atomic.Int32 // percent of the work that is done
 }
 
 /* ---- sources ---- */
@@ -178,21 +200,60 @@ func (g *Game) libraryDir(hash string) string {
 	return filepath.Join(g.srv.assetsDir(), "library", hash)
 }
 
-// getLib returns the library and makes it when something has changed.
+// libraryJob is one reading or making of the library. Everybody who needs it waits for the same one.
+type libraryJob struct {
+	done chan struct{}
+	lib  *library
+	err  error
+}
+
+// getLib returns the library and makes it when something has changed. The work goes on in the background even when
+// the one who asked has left, otherwise every change of a page would begin it again.
 func (g *Game) getLib(ctx context.Context) (*library, error) {
 	st := &g.lib
 	st.mu.Lock()
-	defer st.mu.Unlock()
 	if st.lib != nil && time.Since(st.checked) < 15*time.Second {
+		defer st.mu.Unlock()
 		return st.lib, nil
 	}
-	if st.lib == nil {
+	j := st.job
+	if j == nil {
+		j = &libraryJob{done: make(chan struct{})}
+		st.job = j
+		st.part.Store(0)
+		go func(old *library, hash string) {
+			defer close(j.done)
+			defer func() {
+				if x := recover(); x != nil {
+					log.Printf("%s: library: %v\n%s", g.id, x, debug.Stack())
+					j.lib, j.err = nil, errors.New("the library cannot be made")
+				}
+				st.mu.Lock()
+				defer st.mu.Unlock()
+				st.job, st.checked = nil, time.Now()
+				if j.err == nil {
+					st.lib, st.hash = j.lib, j.lib.Hash
+				}
+			}()
+			j.lib, j.err = g.loadLib(g.srv.ctx, old, hash)
+		}(st.lib, st.hash)
+	}
+	st.mu.Unlock()
+	select {
+	case <-j.done:
+		return j.lib, j.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (g *Game) loadLib(ctx context.Context, old *library, was string) (*library, error) {
+	if old == nil {
 		g.srv.haveNames(ctx, g.info().MC)
 	}
 	hash := g.libraryHash()
-	st.checked = time.Now()
-	if st.lib != nil && st.hash == hash {
-		return st.lib, nil
+	if old != nil && was == hash {
+		return old, nil
 	}
 	dir := g.libraryDir(hash)
 	if f, err := os.Open(filepath.Join(dir, "library.json.gz")); err == nil {
@@ -200,17 +261,38 @@ func (g *Game) getLib(ctx context.Context) (*library, error) {
 		if z, err := gzip.NewReader(f); err == nil {
 			l := &library{}
 			if json.NewDecoder(z).Decode(l) == nil {
-				st.lib, st.hash = l, hash
 				return l, nil
 			}
 		}
 	}
-	l, err := g.makeLibrary(ctx, hash, dir)
-	if err != nil {
-		return nil, err
+	return g.makeLibrary(ctx, hash, dir)
+}
+
+// helpers is how many threads may prepare pictures. The game runs on the same machine, half of it stays free.
+func helpers() int { return min(4, max(1, runtime.NumCPU()/2)) }
+
+// inParallel calls f for 0 to n-1 from a few threads. Every thread has its own number.
+func inParallel(ctx context.Context, n int, f func(thread, i int)) error {
+	var next atomic.Int64
+	var wait sync.WaitGroup
+	for t := range helpers() {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			for ctx.Err() == nil {
+				i := int(next.Add(1)) - 1
+				if i >= n {
+					return
+				}
+				func() {
+					defer func() { recover() }() // strange data of one mod must not take everything else
+					f(t, i)
+				}()
+			}
+		}()
 	}
-	st.lib, st.hash = l, hash
-	return l, nil
+	wait.Wait()
+	return ctx.Err()
 }
 
 /* ---- making it ---- */
@@ -626,6 +708,7 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 			}
 		}
 	}
+	g.lib.part.Store(10)
 	for _, id := range slices.Sorted(keysOf(states)) {
 		if len(l.Blocks) >= maxLibrary || ctx.Err() != nil {
 			break
@@ -699,6 +782,7 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, err
 	}
+	g.lib.part.Store(20)
 	if err := keepClothes(jars, dir); err != nil {
 		return nil, err
 	}
@@ -708,12 +792,13 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 	if err := g.makeIcons(ctx, m, jars, l, dir); err != nil {
 		return nil, err
 	}
+	g.lib.part.Store(95)
 	for i, p := range m.pages {
 		var b bytes.Buffer
 		if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&b, p); err != nil {
 			return nil, err
 		}
-		if err := writeFile(filepath.Join(dir, strconv.Itoa(i)+".png"), &b); err != nil {
+		if err := writePicture(filepath.Join(dir, strconv.Itoa(i)+".png"), &b); err != nil {
 			return nil, err
 		}
 	}
@@ -721,6 +806,7 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 	z := gzip.NewWriter(&b)
 	json.NewEncoder(z).Encode(l)
 	z.Close()
+	syscall.Sync() // everything is on the disk before the list says that it is complete
 	if err := writeFile(filepath.Join(dir, "library.json.gz"), &b); err != nil {
 		return nil, err
 	}
@@ -746,6 +832,13 @@ func (s *server) thinLibraries(fresh string) {
 /* ---- the web interface ---- */
 
 func (s *server) getLibrary(w http.ResponseWriter, r *http.Request, _ *Admin, g *Game) {
+	if r.URL.Query().Get("state") == "1" {
+		g.lib.mu.Lock()
+		making := g.lib.job != nil
+		g.lib.mu.Unlock()
+		reply(w, map[string]any{"making": making, "part": g.lib.part.Load()})
+		return
+	}
 	l, err := g.getLib(r.Context())
 	if err != nil {
 		gameFail(w, err)
@@ -755,6 +848,12 @@ func (s *server) getLibrary(w http.ResponseWriter, r *http.Request, _ *Admin, g 
 		reply(w, map[string]string{"same": l.Hash})
 		return
 	}
+	w.Header().Set("ETag", `"`+l.Hash+`"`)
+	w.Header().Set("Cache-Control", "private, no-cache") // kept by the browser, but asked for every time
+	if strings.Contains(r.Header.Get("If-None-Match"), l.Hash) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	b, err := os.ReadFile(filepath.Join(g.libraryDir(l.Hash), "library.json.gz"))
 	if err != nil {
 		oops(w, err)
@@ -762,7 +861,6 @@ func (s *server) getLibrary(w http.ResponseWriter, r *http.Request, _ *Admin, g 
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Encoding", "gzip")
-	w.Header().Set("Cache-Control", "no-store")
 	w.Write(b)
 }
 

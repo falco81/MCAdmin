@@ -196,7 +196,7 @@ func (g *Game) scanned(ctx context.Context, dim, dir string, p regionPos) (strin
 			t.at, t.hash = old.At, old.Hash
 		}
 	}
-	if t.at.Equal(at) && t.hash == lib.Hash && isFile(stem+".png") {
+	if t.at.Equal(at) && (t.hash == lib.colours() || t.hash == lib.Hash) && isFile(stem+".png") {
 		return stem, nil
 	}
 	select {
@@ -214,14 +214,14 @@ func (g *Game) scanned(ctx context.Context, dim, dir string, p regionPos) (strin
 	}
 	var b bytes.Buffer
 	(&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&b, pic)
-	if err := writeFile(stem+".png", &b); err != nil {
+	if err := writePicture(stem+".png", &b); err != nil {
 		return "", err
 	}
-	j, _ := json.Marshal(map[string]any{"At": at, "Hash": lib.Hash, "Boxes": boxes})
-	if err := writeFile(stem+".json", bytes.NewReader(j)); err != nil {
+	j, _ := json.Marshal(map[string]any{"At": at, "Hash": lib.colours(), "Boxes": boxes})
+	if err := writePicture(stem+".json", bytes.NewReader(j)); err != nil {
 		return "", err
 	}
-	t.at, t.hash = at, lib.Hash
+	t.at, t.hash = at, lib.colours()
 	return stem, nil
 }
 

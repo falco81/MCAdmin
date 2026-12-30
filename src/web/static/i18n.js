@@ -1789,6 +1789,7 @@ const TEXT = {
   tk_load: ['Load', 'Zatížení'],
   tk_bad: ['The results of the measurement could not be read.', 'Výsledky měření se nepodařilo přečíst.'],
   tk_details: ['Details and advice', 'Podrobnosti a rady'],
+  library_making: ['Preparing pictures and models of all mods: {0} %. It happens once after an update or a change of mods, maps and the live game wait for it. You can leave this page.', 'Připravuji obrázky a modely všech modů: {0} %. Děje se to jednou po aktualizaci nebo změně modů, mapa a živá hra na to čekají. Stránku můžeš opustit.'],
   tk_nobody: ['Nobody was in the game, so it moved no creature and no machine and there is nothing to colour. The game does that by itself when it is empty. Measure while somebody plays.', 'Nikdo nebyl ve hře, proto nehýbala žádným tvorem ani strojem a není co obarvit. Prázdná hra to tak dělá sama. Změř to, až bude někdo hrát.'],
   tk_still: ['No creature and no machine was measured, so there is nothing to colour. Measure once more.', 'Nezměřil se žádný tvor ani stroj, proto není co obarvit. Změř to ještě jednou.'],
   e_busy: ['It is already running, wait until it ends.', 'Už to běží, počkej, až to skončí.'],

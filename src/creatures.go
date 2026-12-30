@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 )
@@ -289,10 +290,15 @@ type classShelf struct {
 }
 
 func (s *classShelf) find(name string) *javaClass {
-	if c, ok := s.kept[name]; ok {
-		return c
+	c, ok := s.kept[name]
+	if !ok {
+		c = s.read(name)
+		s.kept[name] = c
 	}
-	s.kept[name] = nil
+	return c
+}
+
+func (s *classShelf) read(name string) *javaClass {
 	if name == "" || strings.HasPrefix(name, "java/") {
 		return nil
 	}
@@ -307,7 +313,6 @@ func (s *classShelf) find(name string) *javaClass {
 			}
 			if b := j.read(n + ".class"); b != nil {
 				if c, err := readClass(b); err == nil {
-					s.kept[name] = c
 					return c
 				}
 			}
@@ -369,37 +374,61 @@ func (g *Game) makeCreatures(ctx context.Context, m *maker, jars []jarSource, l 
 			}
 		}
 	}
-	for _, j := range jars {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		mine, spaces := []*namedModel{}, map[string]bool{}
+	type found struct {
+		mine   []*namedModel
+		spaces map[string]bool
+		pics   [][2]string
+		geos   map[string][]*namedModel
+	}
+	all := make([]found, len(jars))
+	var ready atomic.Int32
+	shelves := make([]*classShelf, helpers()) // classes remember values of their fields, so threads do not share them
+	for i := range shelves {
+		shelves[i] = &classShelf{names: names, jars: jars, kept: map[string]*javaClass{}}
+	}
+	err := inParallel(ctx, len(jars), func(t, n int) {
+		j, x := jars[n], found{spaces: map[string]bool{}, geos: map[string][]*namedModel{}}
+		defer func() {
+			all[n] = x
+			g.lib.part.Store(20 + ready.Add(1)*30/int32(len(jars)))
+		}()
 		for _, name := range j.names() {
 			if p := entityPic.FindStringSubmatch(name); p != nil {
-				pics[p[1]] = append(pics[p[1]], p[2])
+				x.pics = append(x.pics, [2]string{p[1], p[2]})
 			} else if p := geoFile.FindStringSubmatch(name); p != nil {
 				if f := geoFigure(j.read(name)); f != nil {
-					geos[p[1]] = append(geos[p[1]], &namedModel{words: wordsOf(path.Base(p[2])), path: wordsOf(p[2]), geo: f})
+					x.geos[p[1]] = append(x.geos[p[1]], &namedModel{words: wordsOf(path.Base(p[2])), path: wordsOf(p[2]), geo: f})
 				}
 			}
-			if x, ok := strings.CutPrefix(name, "assets/"); ok {
-				if s, _, ok := strings.Cut(x, "/"); ok {
-					spaces[s] = true
+			if v, ok := strings.CutPrefix(name, "assets/"); ok {
+				if s, _, ok := strings.Cut(v, "/"); ok {
+					x.spaces[s] = true
 				}
 			}
 			if j.name == "minecraft" || j.z == nil || !modelClass.MatchString(name) && !modelInDir.MatchString(name) || strings.HasPrefix(name, "META-INF") {
 				continue
 			}
 			b := j.read(name)
-			if !bytes.Contains(b, []byte("LayerDefinition")) || len(mine) > 3000 {
+			if !bytes.Contains(b, []byte("LayerDefinition")) || len(x.mine) > 3000 {
 				continue
 			}
 			if c, err := readClass(b); err == nil {
-				mine = append(mine, shelf.models(c, layerType)...)
+				x.mine = append(x.mine, shelves[t].models(c, layerType)...)
 			}
 		}
-		for s := range spaces {
-			built[s] = append(built[s], mine...)
+	})
+	if err != nil {
+		return err
+	}
+	for _, x := range all { // in the order of archives, so that the result is always the same
+		for _, p := range x.pics {
+			pics[p[0]] = append(pics[p[0]], p[1])
+		}
+		for s, l := range x.geos {
+			geos[s] = append(geos[s], l...)
+		}
+		for s := range x.spaces {
+			built[s] = append(built[s], x.mine...)
 		}
 	}
 	for space, l := range pics { // clothes of villagers, mods add their own professions
@@ -408,7 +437,7 @@ func (g *Game) makeCreatures(ctx context.Context, m *maker, jars []jarSource, l 
 				continue
 			}
 			if b := m.file(space, "textures/"+p+".png"); b != nil {
-				if err := writeFile(filepath.Join(to, pictureFile(space+":"+p)), bytes.NewReader(b)); err != nil {
+				if err := writePicture(filepath.Join(to, pictureFile(space+":"+p)), bytes.NewReader(b)); err != nil {
 					return err
 				}
 			}
@@ -550,7 +579,7 @@ func (g *Game) keepFigure(m *maker, f *figure, dir, name string) error {
 			}
 			f.Pics[i] = pictureFile(id)
 			if file := filepath.Join(dir, f.Pics[i]); b != nil && !isFile(file) {
-				if err := writeFile(file, bytes.NewReader(b)); err != nil {
+				if err := writePicture(file, bytes.NewReader(b)); err != nil {
 					return err
 				}
 			}
@@ -569,7 +598,7 @@ func (g *Game) keepFigure(m *maker, f *figure, dir, name string) error {
 	if err != nil {
 		return nil // a model with a number that is not a number
 	}
-	return writeFile(filepath.Join(dir, name+".json"), bytes.NewReader(b))
+	return writePicture(filepath.Join(dir, name+".json"), bytes.NewReader(b))
 }
 
 var creatureFile = regexp.MustCompile(`^[a-z0-9_.-]+\+[a-z0-9_.~-]+\.(json|png)$`)

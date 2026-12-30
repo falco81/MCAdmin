@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.4 (2026-12-30)
+
+* Pictures and models of mods are prepared in the background as soon as the instance is connected. Leaving or reloading a page threw the
+  whole work away before and it began again, so maps and the live game stayed empty for minutes after an update
+* The preparation uses more threads (at most a half of the processor) and does not wait for the disk after every small file. Its progress is shown
+* Maps are drawn again only when colours of blocks have changed, not after every update
+* The list of blocks and items is kept by the browser, so pages open faster
+* Finding out the kind of renamed creatures leaves room for other commands of the console
+* The panel Performance in the live game does not show the word "null". Item frames have their picture in the view from above
+
 ## 1.1.3 (2026-12-30)
 
 * Performance: the length of a tick was counted with the waiting for the next one, so a game with nothing to do showed 50 ms and

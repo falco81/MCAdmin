@@ -5,10 +5,19 @@
 const libraries = {};
 const libKey = () => { const s = srv(); return s ? s.id + '/' + s.version : ''; };
 /** Everything about blocks, things and creatures of an instance and its mods. It is asked again after mods change. */
+/** Shows how far the server is when the library is being made, which happens after an update and after a change of mods. */
+async function watchLibrary(at, work) {
+  let over = false, note = null; work.catch(() => {}).then(() => { over = true; if (note) note.remove(); });
+  (async () => { await new Promise((ok) => setTimeout(ok, 1500)); while (!over) {
+    const s = await api(`server/${at}/world/library?state=1`).catch(() => null); if (over) return;
+    if (s && s.making) { if (!note) $('toasts').append(note = h('div', {class: 'toast', role: 'status'}, h('div'), h('div', {class: 'tick-wait'}, h('i')))); note.firstChild.textContent = t('library_making', num(s.part)); note.querySelector('i').style.width = s.part + '%'; }
+    await new Promise((ok) => setTimeout(ok, 1000)); } })();
+  return work;
+}
 function loadLibrary(again) {
   const k = libKey(), at = S.at; if (again) delete libraries[k];
   return libraries[k] || (libraries[k] = (async () => {
-    const r = await fetch(`api/server/${at}/world/library`); if (!r.ok) throw new ApiError(errorText(await r.json().catch(() => ({error: 'network'}))));
+    const r = await watchLibrary(at, fetch(`api/server/${at}/world/library`)); if (!r.ok) throw new ApiError(errorText(await r.json().catch(() => ({error: 'network'}))));
     const l = await r.json(); l.byId = new Map(l.items.map((i) => [i.id, i])); l.owners = [...new Set(l.items.map((i) => i.id.split(':')[0]))];
     for (const i of l.items) i.find = plainText(i.n) + ' ' + i.id;
     libraries[k].now = l; libraries[k].time = Date.now(); return l;

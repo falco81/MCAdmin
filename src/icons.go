@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Pictures of things as the game shows them in a bag: flat ones from all their layers with colours, others from
@@ -765,20 +766,15 @@ func (k *iconMaker) look(id string) *iconModel {
 	return nil
 }
 
-func (k *iconMaker) add(id string) (n int, err error) {
-	defer func() {
-		if recover() != nil { // a strange model of one mod must not take pictures of all others
-			n = -1
-		}
-	}()
-	x := k.look(id)
-	if x == nil {
-		return -1, nil
+func (k *iconMaker) icon(id string) *image.NRGBA {
+	if x := k.look(id); x != nil {
+		return k.draw(id, x)
 	}
-	img := k.draw(id, x)
-	if img == nil {
-		return -1, nil
-	}
+	return nil
+}
+
+// put places a picture on the page and returns its number.
+func (k *iconMaker) put(img *image.NRGBA) (int, error) {
 	at := k.n % (iconRow * iconRow)
 	if at == 0 && k.n > 0 {
 		if err := k.keep(k.n/(iconRow*iconRow)-1, k.page); err != nil {
@@ -796,24 +792,37 @@ func (k *iconMaker) add(id string) (n int, err error) {
 
 // makeIcons draws pictures of all things of the library.
 func (g *Game) makeIcons(ctx context.Context, m *maker, jars []jarSource, l *library, dir string) error {
-	k := &iconMaker{m: m, lib: l, pics: map[string]*image.NRGBA{}, begin: map[string][]byte{}, page: image.NewNRGBA(image.Rect(0, 0, iconRow*iconSide, iconRow*iconSide))}
+	k := &iconMaker{page: image.NewNRGBA(image.Rect(0, 0, iconRow*iconSide, iconRow*iconSide))}
 	k.eggs = g.eggColours(jars, l, filepath.Join(dir, "creatures"))
 	k.keep = func(page int, img *image.NRGBA) error {
 		var b bytes.Buffer
 		if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&b, img); err != nil {
 			return err
 		}
-		return writeFile(filepath.Join(dir, "i"+strconv.Itoa(page)+".png"), &b)
+		return writePicture(filepath.Join(dir, "i"+strconv.Itoa(page)+".png"), &b)
 	}
-	for i := range l.Items {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		n, err := k.add(l.Items[i].ID)
+	hands := make([]*iconMaker, helpers()) // everyone has own notes, only archives are common
+	for i := range hands {
+		hands[i] = &iconMaker{m: &maker{jars: m.jars, models: map[string]*model{}, lang: m.lang}, lib: l, eggs: k.eggs, pics: map[string]*image.NRGBA{}, begin: map[string][]byte{}}
+	}
+	const batch = 2048
+	for from := 0; from < len(l.Items); from += batch {
+		imgs := make([]*image.NRGBA, min(batch, len(l.Items)-from))
+		err := inParallel(ctx, len(imgs), func(t, i int) { imgs[i] = hands[t].icon(l.Items[from+i].ID) })
 		if err != nil {
 			return err
 		}
-		l.Items[i].P = n
+		for i, img := range imgs {
+			if img == nil {
+				continue
+			}
+			n, err := k.put(img)
+			if err != nil {
+				return err
+			}
+			l.Items[from+i].P = n
+		}
+		g.lib.part.Store(int32(50 + 45*(from+len(imgs))/len(l.Items)))
 	}
 	if k.n > 0 {
 		return k.keep((k.n-1)/(iconRow*iconRow), k.page)
@@ -944,9 +953,11 @@ func (g *Game) eggColours(jars []jarSource, l *library, creatures string) map[st
 	}
 	out := map[string][2]int32{}
 	names := readNames(g.srv.clientNames(g.info().MC))
-	for _, j := range jars {
+	var mu sync.Mutex
+	inParallel(context.Background(), len(jars), func(_, i int) {
+		j := jars[i]
 		if j.z == nil {
-			continue
+			return
 		}
 		spaces, classes := []string{}, []string{}
 		for _, n := range j.names() {
@@ -959,7 +970,7 @@ func (g *Game) eggColours(jars []jarSource, l *library, creatures string) map[st
 			}
 		}
 		if len(spaces) == 0 {
-			continue
+			return
 		}
 		if j.name == "minecraft" {
 			classes = []string{"net/minecraft/world/item/Items.class"}
@@ -977,6 +988,8 @@ func (g *Game) eggColours(jars []jarSource, l *library, creatures string) map[st
 				eggsIn(c, found)
 			}
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		for _, s := range spaces {
 			for _, n := range eggs[s] {
 				if v, ok := found[strings.TrimSuffix(n, "_spawn_egg")]; ok {
@@ -984,7 +997,7 @@ func (g *Game) eggColours(jars []jarSource, l *library, creatures string) map[st
 				}
 			}
 		}
-	}
+	})
 	for s, l := range eggs {
 		for _, n := range l {
 			if _, ok := out[s+":"+n]; !ok {

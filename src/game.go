@@ -222,6 +222,7 @@ func (g *Game) run(ctx context.Context) {
 			continue
 		}
 		stop := context.AfterFunc(ctx, func() { c.Close() })
+		go g.getLib(ctx) // pictures and models are ready before somebody looks
 		g.listen(c)
 		stop()
 		c.Close()

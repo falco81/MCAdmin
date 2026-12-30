@@ -80,7 +80,7 @@ const picsOf = (n, l, kind, f) => (/^minecraft:(zombie_)?villager$/.test(kind) ?
 /** The face of a creature as a small picture: the front of its head in the model. 'egg' when only its egg has a picture,
  * null when there is nothing (yet). */
 function creatureFace(n) {
-  const l = library(), kind = l && modelKind(n); if (!kind) return null; const f = creatureModel(kind), egg = () => (itemById(kind + '_spawn_egg') ? 'egg' : null); if (!f) return egg();
+  const l = library(), kind = l && modelKind(n); if (!kind) return null; const f = creatureModel(kind), egg = () => (itemById(kind) ? 'item' : itemById(kind + '_spawn_egg') ? 'egg' : null); if (!f) return egg();
   const pics = picsOf(n, l, kind, f).map((p) => skinPicture(`api/server/${S.at}/world/creature/${p}?${l.hash}`)), key = [kind, n.job, n.land].join('|'), done = pics.filter((p) => p.ok).length, faces = f.faces || (f.faces = new Map()), was = faces.get(key); if (was && was.done === done) return was.c || egg(); if (!done) return egg();
   let head = null; const boxes = [], find = (p) => { if (!head && /^(real_?)?head$|(^|_)head$/i.test(p.n || '') && count(p)) head = p; (p.k || []).forEach(find); }, count = (p) => (p.b || []).length + (p.k || []).reduce((s, q) => s + count(q), 0); f.parts.forEach(find);
   const take = (p, x, y, z, top) => { const a = top ? [0, 0, 0] : p.p; for (const b of p.b || []) boxes.push([b, x + a[0] + b.a[0], y + a[1] + b.a[1], z + a[2] + b.a[2]]); if (!(p.n === 'hat_rim' && head)) (p.k || []).forEach((q) => take(q, x + a[0], y + a[1], z + a[2])); }; if (head) take(head, 0, 0, 0, true); else f.parts.forEach((p) => take(p, 0, 0, 0));

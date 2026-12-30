@@ -47,7 +47,7 @@ function placeText(x, y, g, dim = OVERWORLD) {
 PAGES.map = () => {
   const id = S.at, g = game(), o = of();
   if (M.of !== id) Object.assign(M, {of: id, dim: M.goal && M.dim || OVERWORLD, meta: null, scale: 0, tiles: new Map(), mark: null, drawing: '', failure: ''});
-  if (!g) return [h('div', {class: 'map-off'}, header(t('map')), offlineNote())];
+  if (!g) return [h('div', {class: 'map-off'}, header(t('map')), offlineNote())]; loadLibrary().catch(() => {});
   const cv = h('canvas', {tabindex: '0', 'aria-label': t('map')}), info = h('div', {class: 'coords', hidden: true}), label = h('span', {class: 'soft map-hint'}), wait = h('div', {class: 'gate', hidden: true});
   const zoomBy = (k) => () => zoom(k, [cv.width / 2, cv.height / 2]);
   const box = h('div', {class: 'map'}, cv, wait, info, h('div', {class: 'zoom'}, h('button', {type: 'button', 'aria-label': t('zoom_in'), title: t('zoom_in'), onclick: zoomBy(1.6)}, '+'), h('button', {type: 'button', 'aria-label': t('zoom_out'), title: t('zoom_out'), onclick: zoomBy(1 / 1.6)}, '−')));

@@ -283,13 +283,18 @@ func (c *Config) saveGameConfig(id string, g *gameConfig) error {
 /* ---- files ---- */
 
 // writeFile replaces a file in one step, so that nobody ever sees a half of it.
-func writeFile(to string, in io.Reader) error {
+func writeFile(to string, in io.Reader) error { return writeThrough(to, in, true) }
+
+// writePicture does not wait for the disk. It is for things that can be made again, there are thousands of them.
+func writePicture(to string, in io.Reader) error { return writeThrough(to, in, false) }
+
+func writeThrough(to string, in io.Reader, wait bool) error {
 	f, err := os.CreateTemp(filepath.Dir(to), ".mcadmin-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	if _, err = io.Copy(f, in); err == nil {
+	if _, err = io.Copy(f, in); err == nil && wait {
 		err = f.Sync()
 	}
 	if e := f.Close(); err == nil {

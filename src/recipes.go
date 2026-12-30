@@ -546,6 +546,7 @@ func (g *Game) getBook(ctx context.Context) (*recipeBook, error) {
 			}
 		}
 	}
+	ctx = context.WithoutCancel(ctx) // it is finished for the next one even when this one leaves
 	began := time.Now()
 	jars, closeAll, err := g.openSources(ctx, "data/")
 	if err != nil {
