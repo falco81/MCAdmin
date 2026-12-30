@@ -355,7 +355,7 @@ var bossLife = map[string]int{"minecraft:ender_dragon": 200, "minecraft:wither":
 
 // bridgeBuild is raised with every change of the part that runs beside the game. It changes with a restart of the
 // game only, so administrators are told when an old one still runs.
-const bridgeBuild = "3"
+const bridgeBuild = "4"
 
 // bossLook reads the life of a boss. An answer about a player is not taken: a boss never has such a name.
 func (b *bridge) bossLook(kind string) (life float64, ok bool) {
@@ -624,6 +624,8 @@ func (b *bridge) obey(what string, a *arguments) (any, error) {
 	case "save":
 		_, err := b.do(map[bool]string{true: "save-all flush", false: "save-all"}[b.since("1.13")])
 		return nil, err
+	case "claims", "claimsall", "claimsextra", "keep":
+		return b.editClaims(what, a)
 	case "quicksave":
 		return one("save-all")
 	case "freeze": // no writes to the files of the world while they are copied

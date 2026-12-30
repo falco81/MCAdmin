@@ -36,7 +36,7 @@ import (
 const (
 	tileSide     = 16
 	atlasSide    = 64 // tiles in a row of one page
-	libraryBuild = "6"
+	libraryBuild = "7"
 )
 
 type blockLook struct {
@@ -57,6 +57,7 @@ type itemLook struct {
 	N  string `json:"n"`
 	T  int    `json:"t"`           // picture, -1 for none
 	B  bool   `json:"b,omitempty"` // it is a block, drawn from its pictures
+	P  int    `json:"p"`           // picture as in a bag, see icons.go, -1 for none
 }
 
 type library struct {
@@ -650,7 +651,7 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 		if title == "" || !items[id] { // models of parts and states are not things
 			continue
 		}
-		x := itemLook{ID: id, N: title, T: -1}
+		x := itemLook{ID: id, N: title, T: -1, P: -1}
 		t, _, chain := m.shape(space + ":item/" + name)
 		if v := firstTexture(t, "layer0"); v != "" && !strings.HasPrefix(path.Base(slices.Concat(chain, []string{""})[0]), "template_") {
 			x.T = m.tile(v)
@@ -702,6 +703,9 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 		return nil, err
 	}
 	if err := g.makeCreatures(ctx, m, jars, l, dir); err != nil {
+		return nil, err
+	}
+	if err := g.makeIcons(ctx, m, jars, l, dir); err != nil {
 		return nil, err
 	}
 	for i, p := range m.pages {
@@ -766,7 +770,7 @@ var hashForm = regexp.MustCompile(`^[0-9a-f]{20}$`)
 
 func (s *server) getAtlas(w http.ResponseWriter, r *http.Request, _ *Admin) {
 	hash, page := r.PathValue("hash"), r.PathValue("page")
-	if n, err := strconv.Atoi(page); err != nil || n < 0 || !hashForm.MatchString(hash) {
+	if n, err := strconv.Atoi(strings.TrimPrefix(page, "i")); err != nil || n < 0 || len(page) > 6 || !hashForm.MatchString(hash) {
 		fail(w, http.StatusNotFound, "no_picture")
 		return
 	}

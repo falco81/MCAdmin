@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.1 (2026-12-30)
+
+* Claims are edited on the map: claim chunks for any player, give them to another one, release them and keep them loaded, by dragging
+  over chunks or from the menu of the right button. A team can be released at once and players in the game get extra chunks.
+  It uses commands of FTB Chunks and `/forceload` of the game. Claims are shown by default, the live view has a button for them
+* Pictures of things are drawn from their real models as in the game: all layers and colours of potions, spawn eggs, buckets with
+  liquids, dyed things, things with own shapes. Letters instead of pictures stay only where there is no picture at all
+* Maps: both buttons open the menu of the place, **Go here in 3D** walks in at that place, also from the small map during the walk,
+  and players and creatures are moved by a click into the map. A click that closes a menu does nothing else
+* Operators, the whitelist and bans have their own page **Access** in every instance. A new ban counts for this instance unless all
+  are chosen
+* The map of a world without any region no longer fails
+
 ## 1.1.0 (2026-12-29)
 
 * Operators and the whitelist of the game: page Players, tab Access. A click on a player, in the card or in the menu, makes an

@@ -64,3 +64,15 @@ func TestClaims(t *testing.T) {
 		t.Error(x, z)
 	}
 }
+
+func TestTeamWords(t *testing.T) {
+	x := teamWords(&claimTeam{Key: "ftb:1111111122223333", Name: "Ann's Party", Members: []string{"Ann", "Bob"}})
+	if len(x) != 4 || x[0] != "AnnsParty#11111111" || x[1] != "Ann_s_Party#11111111" || x[2] != "Ann" {
+		t.Error(x)
+	}
+	for s, n := range map[string]int{"Claimed chunks: 1": 1, "Unclaimed chunks: 0": 0, "ftbchunks.commands.claimed": -1, "Un-forceloaded chunks: 3 (of 8 total claimed)": 3} {
+		if claimCount(s) != n {
+			t.Errorf("%s: %d", s, claimCount(s))
+		}
+	}
+}

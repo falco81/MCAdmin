@@ -32,8 +32,9 @@ type worldMap struct {
 	tiles map[string]*regionScan
 	slots chan struct{}
 
-	saved   time.Time // when the watched world was written the last time
-	audited time.Time
+	saved    time.Time // when the watched world was written the last time
+	audited  time.Time
+	claiming sync.Mutex
 }
 
 // box is a chest or a sign found in the files.
@@ -150,7 +151,7 @@ func (s *server) getMap(w http.ResponseWriter, r *http.Request, _ *Admin, g *Gam
 		}
 		x0, y0, x1, y1 = min(x0, p.X), min(y0, p.Z), max(x1, p.X), max(y1, p.Z)
 	}
-	reply(w, map[string]any{"ready": len(regions) > 0, "dims": list, "dim": dim, "tile": mapTile, "x": x0 * mapTile, "y": y0 * mapTile, "w": (x1 - x0 + 1) * mapTile, "h": (y1 - y0 + 1) * mapTile, "regions": regions})
+	reply(w, map[string]any{"ready": len(regions) > 0, "dims": append([]string{}, list...), "dim": dim, "tile": mapTile, "x": x0 * mapTile, "y": y0 * mapTile, "w": (x1 - x0 + 1) * mapTile, "h": (y1 - y0 + 1) * mapTile, "regions": regions})
 }
 
 func (g *Game) mapDir(dim string) string {

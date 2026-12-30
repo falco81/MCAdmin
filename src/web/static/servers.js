@@ -213,7 +213,7 @@ async function deleteServer(s) {
   if (!r) return;
   toast(t('sv_deleted')); await loadServers(); if (S.view !== 'servers') go('servers'); else drawView();
 }
-const serverItems = (s) => [s.name, ...OWN.slice(0, 1).concat(['live', 'map', 'mods', 'files', 'worlds', 'settings', 'console']).map((v) => [t(v), () => go(v, s.id)]), null, [t('sv_edit'), () => editServer(s)], [t('version_do') + '…', () => changeVersion(s)], [t('version_back') + '…', () => versionBack(s)], [t('clone'), () => copyServer(s)], S.servers.length > 1 ? [t('cs_title') + '…', () => copySettings(['rules', 'messages'], s)] : false, [t('copy_address'), () => copyText(joinAddress(s))], null, [t('delete'), () => deleteServer(s), 'bad']];
+const serverItems = (s) => [s.name, ...OWN.slice(0, 1).concat(['live', 'map', 'mods', 'files', 'worlds', 'settings', 'access', 'console']).map((v) => [t(v), () => go(v, s.id)]), null, [t('sv_edit'), () => editServer(s)], [t('version_do') + '…', () => changeVersion(s)], [t('version_back') + '…', () => versionBack(s)], [t('clone'), () => copyServer(s)], S.servers.length > 1 ? [t('cs_title') + '…', () => copySettings(['rules', 'messages'], s)] : false, [t('copy_address'), () => copyText(joinAddress(s))], null, [t('delete'), () => deleteServer(s), 'bad']];
 function serverCard(s) {
   const g = s.status === 'running' ? s.state : null, open = () => go('overview', s.id);
   const fact = (label, value) => h('div', {}, h('dt', {}, t(label)), h('dd', {}, value));

@@ -710,11 +710,10 @@ func (g *Game) openSources(ctx context.Context, part string) ([]jarSource, func(
 	}
 	play := g.srv.cfg.playDir(g.id)
 	files := []string{}
-	if part == "data/" { // tags that are common for all mods
-		for _, p := range []string{"libraries/net/neoforged/neoforge/*/neoforge-*-universal.jar", "libraries/net/minecraftforge/forge/*/forge-*-universal.jar"} {
-			l, _ := filepath.Glob(filepath.Join(play, p))
-			files = append(files, l...)
-		}
+	// Tags that are common for all mods, and models of buckets.
+	for _, p := range []string{"libraries/net/neoforged/neoforge/*/neoforge-*-universal.jar", "libraries/net/minecraftforge/forge/*/forge-*-universal.jar"} {
+		l, _ := filepath.Glob(filepath.Join(play, p))
+		files = append(files, l...)
 	}
 	mods, _ := filepath.Glob(filepath.Join(play, "mods", "*.jar"))
 	for _, p := range append(files, mods...) {

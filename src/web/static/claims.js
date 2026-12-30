@@ -2,6 +2,49 @@
 /* Claimed and permanently loaded chunks of the whole server, drawn over the map. */
 
 const CL = {of: '', data: null, at: new Map(), side: true, timer: 0};
+/* editing: what a dragged area does and for whom */
+const CE = {tool: '', who: '', from: null, to: null, busy: false};
+const claimBox = () => CE.from && CE.to ? [Math.min(CE.from[0], CE.to[0]), Math.min(CE.from[1], CE.to[1]), Math.max(CE.from[0], CE.to[0]), Math.max(CE.from[1], CE.to[1])] : null;
+const chunkAt = (x, y) => [Math.floor(x) >> 4, Math.floor(y) >> 4];
+/** Who chunks may be given to: teams of the mod and players of the server. */
+const claimWho = () => { const d = claimsNow(); if (!d) return []; const teams = d.teams.filter((x) => x.kind === 'ftb'), names = new Set(teams.map((x) => x.name)); return [...teams.map((x) => ['t' + x.key, claimName(x)]), ...(d.names || []).filter((n) => !names.has(n)).map((n) => ['p' + n, n])]; };
+const whoBody = (v) => (v[0] === 't' ? {team: v.slice(1)} : {who: v.slice(1)});
+async function claimsDo(action, dim, box, who) {
+  const d = claimsNow(), n = box ? (box[2] - box[0] + 1) * (box[3] - box[1] + 1) : 0; if (CE.busy) return; if (d && n > d.most) throw new ApiError(t('e_claims_many'));
+  if (action === 'claim' && !who) throw new ApiError(t('claims_choose'));
+  if (box && (action === 'claim' || action === 'release')) {
+    const m = CL.at.get(dim), to = action === 'claim' ? d.teams.findIndex((x) => who === 't' + x.key || who === 'p' + x.name) : -1, l = m ? [...m.values()].filter((c) => c.x >= box[0] && c.x <= box[2] && c.z >= box[1] && c.z <= box[3] && c.n !== to && d.teams[c.n].kind === 'ftb') : [];
+    if (action === 'release' && !l.length) { toast(t('claims_nothing')); return; }
+    if (action === 'claim' && l.length || l.length > 1) { const names = [...new Set(l.map((c) => claimName(d.teams[c.n])))].join(', '); if (!await sure(t(action === 'claim' ? 'claims_take' : 'claims_free', num(l.length)), t('claims_theirs', names), t(action === 'claim' ? 'claims_t_claim' : 'claims_t_release'))) return; }
+  }
+  CE.busy = true; if (M.page) M.page.paint();
+  try { const r = await sapi('world/claims', {action, dim, box: box || [0, 0, 0, 0], ...(who ? whoBody(who) : {})}); toast(r.refused ? t('claims_refused', num(r.refused)) : t('claims_done'), !!r.refused); } finally { CE.busy = false; if (M.page && M.page.claims) await M.page.claims(); else await loadClaims(); }
+}
+async function claimFor(x, y, dim) {
+  const [cx, cz] = chunkAt(x, y), l = claimWho(); if (!l.length) throw new ApiError(t('claims_nobody')); keepWho(l); if (!CE.who) CE.who = l[0][0];
+  const r = await ask({title: t('claims_give'), help: t('claims_limit_help'), ok: t('claims_t_claim'), fields: h('div', {class: 'pair'}, field(t('claims_owner'), choose(CE.who, l, () => {}, {name: 'who'})), field(t('claims_size'), choose(0, [0, 1, 2, 3, 4, 7].map((n) => [n, `${2 * n + 1} × ${2 * n + 1}`]), () => {}, {name: 'n'})))});
+  if (r) { CE.who = r.who; CE.name = (l.find(([q]) => q === r.who) || [])[1]; await claimsDo('claim', dim, [cx - +r.n, cz - +r.n, cx + +r.n, cz + +r.n], r.who); }
+}
+/** A player becomes a team with the first claim, and only a player again after the last one. */
+function keepWho(l) { if (!CE.who || l.some(([v]) => v === CE.who)) return; const x = l.find(([, name]) => name === CE.name); CE.who = x ? x[0] : ''; }
+/** Lines of the menu of a place on the map. */
+function claimItems(x, y, dim) {
+  const d = claimsNow(); if (!d) return []; const c = claimOn(dim, x, y), who = c && d.teams[c.n], [cx, cz] = chunkAt(x, y), box = [cx, cz, cx, cz], theirs = who && who.kind === 'ftb';
+  return [null, t('claims_chunk', cx, cz) + (who ? ' · ' + claimName(who) : ''), d.ftb && [t(theirs ? 'claims_give_other' : 'claims_give') + '…', () => claimFor(x, y, dim)], theirs && [t('claims_t_release'), () => claimsDo('release', dim, box)],
+    c && c.on ? [t('claims_t_unload'), () => claimsDo('unload', dim, box), '', who.kind === 'mod'] : [t('claims_t_load'), () => claimsDo('load', dim, box)]].filter((i) => i || i === null);
+}
+async function claimsExtra(name) {
+  const r = await ask({title: t('claims_extra_for', name), help: t('claims_extra_help'), ok: t('save'), fields: h('div', {class: 'pair'}, field(t('claims_extra_claim'), h('input', {name: 'claim', type: 'number', min: '0', max: '100000', value: '100', required: true})), field(t('claims_extra_load'), h('input', {name: 'load', type: 'number', min: '0', max: '100000', value: '25', required: true})))});
+  if (!r) return; await sapi('world/claims', {action: 'extra', who: name, claim: +r.claim, load: +r.load}); toast(t('saved')); if (M.page && M.page.claims) await M.page.claims();
+}
+const teamItems = (x) => { const all = [x.name, ...(x.members || [])], on = (game() ? game().players : []).filter((p) => all.includes(p.name)); return [claimName(x), [t('claims_draw_for'), () => { Object.assign(CE, {tool: 'claim', who: 't' + x.key, name: claimName(x)}); if (M.page && M.page.claims) return M.page.claims(); }], ...on.map((p) => [t('claims_extra_for', p.name) + '…', () => claimsExtra(p.name)]), null,
+  [t('claims_unload_all'), async () => { if (await sure(t('claims_unload_all') + '?', claimName(x), t('claims_t_unload'))) await claimsDo('unloadall', M.dim, null, 't' + x.key); }], [t('claims_release_all'), async () => { if (await sure(t('claims_release_all') + '?', t('claims_release_help', claimName(x), num(x.claimed)), t('claims_t_release'))) await claimsDo('releaseall', M.dim, null, 't' + x.key); }, 'bad']]; };
+/** Tools: with one of them the left button draws an area of chunks. */
+function claimTools(redo) {
+  const d = claimsNow(), l = claimWho(), pick = (k) => { CE.tool = CE.tool === k ? '' : k; CE.from = CE.to = null; redo(); }; keepWho(l);
+  return h('div', {class: 'claims-tools'}, h('div', {class: 'chips'}, [d.ftb && 'claim', d.ftb && 'release', 'load', 'unload'].filter(Boolean).map((k) => h('button', {type: 'button', class: 'chip', 'aria-pressed': String(CE.tool === k), 'data-focus': 'ce-' + k, onclick: () => pick(k)}, t('claims_t_' + k)))),
+    CE.tool === 'claim' ? choose(CE.who, [['', t('claims_choose')], ...l], (v) => { CE.who = v; CE.name = (l.find(([q]) => q === v) || [])[1]; }, {'aria-label': t('claims_owner'), 'data-focus': 'ce-who'}) : null, h('div', {class: 'soft hint'}, t(CE.tool ? 'claims_drag' : d.ftb ? 'claims_tools_help' : 'claims_no_mod')));
+}
 const claimColour = (x) => x.colour || (x.kind === 'game' ? '#9fb4c4' : nameColour(x.key));
 const claimName = (x) => x.kind === 'game' ? t('claims_game') : x.kind === 'mod' ? t('claims_mod', x.name) : x.name;
 async function loadClaims() {
@@ -36,17 +79,18 @@ function drawClaims(ctx, dim, screen, k, players) {
   ctx.lineCap = 'square'; for (const [n, p] of lines) { ctx.lineWidth = 2 * k; ctx.strokeStyle = claimColour(d.teams[n]); ctx.stroke(p); }
   ctx.setLineDash([6 * k, 5 * k]); ctx.lineWidth = 1.5 * k; ctx.strokeStyle = '#ffffffb0'; // around players the game loads chunks for a while
   if (d.around) for (const p of players) if (p.dim === dim) { const cx = Math.floor(p.x) >> 4, cz = Math.floor(p.y) >> 4, a = screen((cx - d.around) * 16, (cz - d.around) * 16), b = screen((cx + d.around + 1) * 16, (cz + d.around + 1) * 16); ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); }
+  ctx.setLineDash([]); const box = claimBox(); if (box) { const a = screen(box[0] * 16, box[1] * 16), b = screen(box[2] * 16 + 16, box[3] * 16 + 16); ctx.fillStyle = CE.tool === 'claim' || CE.tool === 'load' ? 'rgb(110 230 150/.35)' : 'rgb(255 90 80/.35)'; ctx.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); ctx.lineWidth = 2 * k; ctx.strokeStyle = '#fff'; ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); }
   ctx.restore();
 }
 /** The list of everybody who has claimed or loaded something. */
-function claimsPanel(dim) {
+function claimsPanel(dim, redo) {
   const d = claimsNow(), box = h('div', {class: 'claims'}); if (!d) return box;
   const sum = (k) => d.teams.reduce((n, x) => n + x[k], 0), of = (n, most) => num(n) + (most ? ' / ' + num(most) : ''), l = d.teams.slice().sort((a, b) => b.claimed - a.claimed || b.loaded - a.loaded);
   const there = (x, k) => showOnMap(x.at[k][0], x.at[k][1], k);
-  box.append(h('div', {class: 'claims-head'}, h('b', {class: 'grow'}, t('claims')), h('span', {}, t('claims_claimed'), ' ', h('b', {}, num(sum('claimed')))), h('span', {class: 'on'}, t('claims_forced'), ' ', h('b', {}, num(sum('loaded'))))),
+  box.append(h('div', {class: 'claims-head'}, h('b', {class: 'grow'}, t('claims')), h('span', {}, t('claims_claimed'), ' ', h('b', {}, num(sum('claimed')))), h('span', {class: 'on'}, t('claims_forced'), ' ', h('b', {}, num(sum('loaded'))))), claimTools(redo),
     l.length ? h('div', {class: 'claims-list'}, l.map((x) => h('div', {class: 'claims-team'}, h('i', {style: {background: claimColour(x)}}), h('div', {class: 'grow'}, h('b', {}, claimName(x)), (x.members || []).length ? h('div', {class: 'soft'}, x.members.join(', ')) : null,
       h('div', {class: 'soft'}, x.claimed ? t('claims_claimed') + ' ' + of(x.claimed, x.most) + ' · ' : '', t('claims_forced') + ' ' + of(x.loaded, x.mostOn)),
-      h('div', {class: 'chips'}, Object.entries(x.dims).map(([k, n]) => h('button', {type: 'button', class: 'chip', 'aria-pressed': String(k === dim), onclick: () => there(x, k)}, `${dimName(k)} ${num(n)}`))))))) : h('div', {class: 'claims-none soft'}, t('claims_none')),
+      h('div', {class: 'chips'}, Object.entries(x.dims).map(([k, n]) => h('button', {type: 'button', class: 'chip', 'aria-pressed': String(k === dim), onclick: () => there(x, k)}, `${dimName(k)} ${num(n)}`)))), x.kind === 'ftb' ? more(() => teamItems(x)) : null))) : h('div', {class: 'claims-none soft'}, t('claims_none')),
     h('div', {class: 'claims-note soft'}, t('claims_note')));
   return box;
 }

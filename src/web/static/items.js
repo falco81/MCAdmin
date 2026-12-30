@@ -40,7 +40,9 @@ function drawTinted(ctx, n, x, y, w, hh, tint) {
 }
 /** Draws a thing into a square. Blocks are seen from a corner as in the game. */
 function drawItem(ctx, id, x, y, size) {
-  const l = library(), i = l && l.byId.get(id); if (!i) return; ctx.imageSmoothingEnabled = false;
+  const l = library(), i = l && l.byId.get(id); if (!i) return;
+  if (i.p >= 0) { const img = atlasPage(l, 'i' + Math.floor(i.p / 4096)), n = i.p % 4096; if (img) { ctx.imageSmoothingEnabled = size < 32; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, n % 64 * 32, Math.floor(n / 64) * 32, 32, 32, x, y, size, size); } return; }
+  ctx.imageSmoothingEnabled = false;
   const b = i.b && l.blocks[id];
   if (b && b.k !== 1 && !(i.t >= 0 && b.k === 2 && !b.b)) {
     const box = b.b || [0, 0, 0, 16, 16, 16], u = size / 36, cx = x + size / 2, tint = b.i ? {grass: '#79b84c', leaves: '#59a030', water: '#3f76e4'}[b.i] : '';

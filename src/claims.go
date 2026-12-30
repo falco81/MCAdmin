@@ -40,6 +40,7 @@ type claimPlace struct {
 type claimMark struct {
 	team   int
 	loaded bool
+	own    bool // the mod that keeps claims loads it
 }
 
 type claimBook struct {
@@ -129,7 +130,7 @@ func (b *claimBook) put(team int, p claimPlace, loaded bool) {
 		m.loaded = m.loaded || loaded
 		return
 	}
-	b.marks[p] = &claimMark{team, loaded}
+	b.marks[p] = &claimMark{team, loaded, loaded}
 }
 
 /* ---- FTB Chunks and FTB Teams ---- */
@@ -378,5 +379,5 @@ func (s *server) getClaims(w http.ResponseWriter, r *http.Request, _ *Admin, g *
 		around, _ = strconv.Atoi(cmp.Or(c.get("simulation-distance"), "10"))
 		around = min(view, around)
 	}
-	reply(w, map[string]any{"teams": append([]*claimTeam{}, b.teams...), "dims": dims, "around": around})
+	reply(w, map[string]any{"teams": append([]*claimTeam{}, b.teams...), "dims": dims, "around": around, "names": b.claimNames(g), "ftb": hasFTBChunks(world), "most": maxClaimEdit})
 }

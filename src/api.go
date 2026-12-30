@@ -129,6 +129,7 @@ func (s *server) routes() http.Handler {
 	m.HandleFunc("POST "+at+"world/shapes", s.on(s.postShapes))
 	m.HandleFunc("GET "+at+"world/creature/{name}", s.on(s.getCreature))
 	m.HandleFunc("GET "+at+"world/claims", s.on(s.getClaims))
+	m.HandleFunc("POST "+at+"world/claims", s.on(s.postClaims))
 	m.HandleFunc("GET "+at+"world/recipes", s.on(s.getRecipes))
 	m.HandleFunc("GET "+at+"world/tagged", s.on(s.getTagged))
 	m.HandleFunc("GET "+at+"bag", s.on(s.getBag))

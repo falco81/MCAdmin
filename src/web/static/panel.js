@@ -2,7 +2,7 @@
 /* ---- administration beside the live game ----
  * A panel with the same pages as the rest of the interface, so everything works here too. It starts
  * with a page of what is needed most often. While it is open, S.over is true and S.view is the page inside. */
-const PANEL_GROUPS = [['quick', 'overview', 'world', 'map', 'ticks'], ['chat', 'messages', 'rules', 'mods', 'files', 'settings', 'worlds', 'console'], ['servers', 'players', 'status', 'backups', 'records', 'admins', 'updates']];
+const PANEL_GROUPS = [['quick', 'overview', 'world', 'map', 'ticks'], ['chat', 'messages', 'rules', 'mods', 'files', 'settings', 'access', 'worlds', 'console'], ['servers', 'players', 'status', 'backups', 'records', 'admins', 'updates']];
 const PANEL_MIN = 400;
 const panelWish = {width: 0, left: false, wide: false};
 try { Object.assign(panelWish, JSON.parse(localStorage.getItem('panel') || '{}')); if (panelWish.width === 640) panelWish.width = 0; } catch (e) { /* the usual size */ }

@@ -52,7 +52,7 @@ let peopleTimer = 0;
 function peopleChanged() {
   if (S.view !== 'players') return;
   clearTimeout(peopleTimer);
-  peopleTimer = setTimeout(() => { if (S.view === 'players') loadPlayers().then(() => { if (S.view === 'players') refreshView(); }).catch(() => {}); }, 900);
+  peopleTimer = setTimeout(() => { if (['players', 'access'].includes(S.view)) loadPlayers().then(() => { if (['players', 'access'].includes(S.view)) refreshView(); }).catch(() => {}); }, 900);
 }
 async function postPeople(body, done) { await api('players', body); toast(t(done)); await loadPlayers(); drawView(); }
 const shownPeople = () => (S.people || []).filter((p) => (S.peopleWho === 'online' ? p.here.length : S.peopleWho === 'warned' ? p.warnings.length : S.peopleWho === 'note' ? p.note : S.peopleWho === 'all' || p.role === S.peopleWho)).sort((a, b) => (b.here.length ? 1 : 0) - (a.here.length ? 1 : 0));
@@ -113,13 +113,13 @@ async function forgetPerson(p) {
   await postPeople({action: 'forget', key: p.key}, 'deleted');
 }
 /** Bans a name, an address or both. */
-async function banForm({name = '', ip = '', server = ''} = {}) {
+async function banForm({name = '', ip = '', server = S.at} = {}) {
   const r = await askUntil({title: name || ip ? t('ban_title', name || ip) : t('ban_new'), help: t('ban_help'), ok: t('ban'), bad: true, check: (d) => (d.name.trim() || d.ip.trim() ? '' : t('ban_what')), fields: h('div', {class: 'stack', style: {gap: '14px'}},
     h('div', {class: 'pair'}, field(t('name'), h('input', {name: 'name', maxlength: '40', value: name, autocomplete: 'off'})), field(t('ip_address'), h('input', {name: 'ip', maxlength: '45', value: ip, autocomplete: 'off', placeholder: '203.0.113.7'}))),
-    h('div', {class: 'pair'}, field(t('how_long'), choose(0, BAN_TIMES.map((n) => [n, n ? minutes(n) : t('for_ever')]), () => {}, {name: 'minutes'})), field(t('where_banned'), choose(server, [['', t('all_servers')], ...S.servers.map((s) => [s.id, s.name])], () => {}, {name: 'server'}))), reasonField())},
+    h('div', {class: 'pair'}, field(t('how_long'), choose(0, BAN_TIMES.map((n) => [n, n ? minutes(n) : t('for_ever')]), () => {}, {name: 'minutes'})), field(t('where_banned'), choose(server, [...S.servers.map((s) => [s.id, s.name]), ['', t('all_servers')]], () => {}, {name: 'server'}))), reasonField())},
   async (d) => { for (const [kind, value] of [['name', d.name.trim()], ['ip', d.ip.trim()]]) if (value) await api('bans', {action: 'add', server: d.server, kind, value, name: d.name.trim(), reason: d.text.trim(), minutes: +d.minutes}); });
   if (!r) return;
-  toast(t('banned')); if (S.view === 'players') { await loadPlayers(); drawView(); }
+  toast(t('banned')); if (['players', 'access'].includes(S.view)) { await loadPlayers(); drawView(); }
 }
 const minutes = (n) => (n < 60 ? spell(n, 'minute') : n < 1440 ? spell(n / 60, 'hour') : spell(n / 1440, 'day'));
 const unban = (b) => act(async () => { await api('bans', {action: 'remove', id: b.id}); toast(t('unbanned')); await loadPlayers(); drawView(); });
@@ -205,8 +205,9 @@ function chatSearch() {
     L.lines === null ? null : panel([t('found_n', num(L.lines.length))], L.lines.length ? h('div', {class: 'timeline'}, dayGroups(L.lines, (m) => m.time, (m) => logLine(m, L.text.trim()))) : h('div', {class: 'empty'}, t('search_none'))));
 }
 function banList() {
+  const bans = (S.bans || []).filter((b) => !b.server || b.server === S.at);
   const row = (b) => h('tr', {}, h('td', {}, b.kind === 'ip' ? h('code', {}, b.value) : h('b', {}, b.name || b.value), b.kind === 'ip' && b.name ? h('div', {class: 'soft hint'}, b.name) : null), h('td', {}, t(b.kind === 'ip' ? 'by_address' : 'by_name')), h('td', {}, b.server ? serverName(b.server) : t('all_servers')), h('td', {}, banUntil(b)), h('td', {}, b.reason || '–', h('div', {class: 'soft hint'}, `${b.by || '–'} · ${when(b.made)}`)), h('td', {class: 'num'}, button(t('unban'), unban(b), 'small')));
-  return panel([t('bans'), button(t('ban_new'), act(() => banForm()), 'small go', {'data-focus': 'bannew'})], S.bans && S.bans.length ? h('div', {class: 'table'}, h('table', {}, h('thead', {}, h('tr', {}, ['who', 'kind', 'server', 'how_long', 'ban_reason'].map((k) => h('th', {}, t(k))), h('th', {}, h('span', {class: 'sr'}, t('action'))))), h('tbody', {}, S.bans.map(row)))) : h('div', {class: 'empty'}, t('no_bans')), h('p', {class: 'pad soft hint'}, t('bans_about')));
+  return panel([t('bans'), button(t('ban_new'), act(() => banForm()), 'small go', {'data-focus': 'bannew'})], bans.length ? h('div', {class: 'table'}, h('table', {}, h('thead', {}, h('tr', {}, ['who', 'kind', 'server', 'how_long', 'ban_reason'].map((k) => h('th', {}, t(k))), h('th', {}, h('span', {class: 'sr'}, t('action'))))), h('tbody', {}, bans.map(row)))) : h('div', {class: 'empty'}, t('no_bans')), h('p', {class: 'pad soft hint'}, t('bans_about')));
 }
 function storage() {
   const d = S.store; if (!d) return h('div', {class: 'empty'}, t('loading'));
@@ -219,18 +220,18 @@ const loadAccess = async () => { S.access = await api('players/access'); };
 const hasAccess = (kind, name, at) => { const a = S.access && S.access[at]; return !!a && (kind === 'op' ? a.ops : a.white).some((e) => e.name.toLowerCase() === name.toLowerCase()); };
 async function setAccess(kind, name, on, at, level = 0) {
   if (kind === 'op' && on && !level && !await sure(t('access_make_title', name), t(S.access && S.access[at] && S.access[at].verified ? 'access_make_safe' : 'access_make_help'), t('access_make'))) return;
-  const v = await api('players/access', {server: at, kind, name, on, level}); (S.access = S.access || {})[at] = v; toast(t(on ? 'access_added' : 'access_removed', name)); if (S.view === 'players') drawView();
+  const v = await api('players/access', {server: at, kind, name, on, level}); (S.access = S.access || {})[at] = v; toast(t(on ? 'access_added' : 'access_removed', name)); if (['players', 'access'].includes(S.view)) drawView();
 }
 const accessItems = (name, at, where = '') => [['op', 'access_make', 'access_unmake'], ['white', 'access_let', 'access_unlet']].map(([kind, yes, no]) => { const has = hasAccess(kind, name, at); return [t(has ? no : yes) + where, act(() => setAccess(kind, name, !has, at))]; });
 function accessPage() {
-  const at = S.accessAt && S.servers.some((s) => s.id === S.accessAt) ? S.accessAt : S.at, a = S.access && S.access[at]; if (!a) return h('div', {class: 'empty'}, t('loading'));
+  const at = S.at, a = S.access && S.access[at]; if (!a) return h('div', {class: 'empty'}, t('loading'));
   const add = (kind) => { const key = 'access-' + kind, input = draft(key, {placeholder: t('access_add_ph'), 'aria-label': t('access_add_ph'), maxlength: '32', autocomplete: 'off', spellcheck: 'false', list: 'access-known'}); return h('form', {class: 'row pad', onsubmit: act(async (e) => { e.preventDefault(); const name = input.value.trim(); if (!name) return; if (!hasAccess(kind, name, at)) { await setAccess(kind, name, true, at); if (!hasAccess(kind, name, at)) return; } S.drafts[key] = ''; drawView(); })}, input, h('button', {class: 'btn go'}, t('add'))); };
   const who_ = (e) => (personOf(e.name.toLowerCase()) ? button(e.name, act(() => pickPerson(e.name.toLowerCase())), 'small') : h('b', {}, e.name));
   const list = (kind, l) => (l.length ? h('div', {class: 'table'}, h('table', {}, h('tbody', {}, l.map((e) => h('tr', {}, h('td', {}, who_(e)), kind === 'op' ? h('td', {}, a.online ? t('access_l' + (e.level || 4)) : choose(e.level || 4, [1, 2, 3, 4].map((n) => [n, t('access_l' + n)]), (v) => act(() => setAccess('op', e.name, true, at, +v))(), {'aria-label': t('access_level')})) : null, h('td', {class: 'num'}, button(t('remove'), act(() => setAccess(kind, e.name, false, at)), 'small bad', {'data-focus': 'accdel-' + kind + e.name}))))))) : h('div', {class: 'empty'}, t('access_none_' + kind)));
   const turn = (key, label, value, help) => h('label', {class: 'check-line pad'}, h('input', {type: 'checkbox', checked: value, 'data-focus': key, onchange: act(async (e) => { try { const r = await api(`server/${at}/settings`, {key, value: String(e.target.checked)}); toast(t(r.restart ? 'saved_restart' : 'saved')); } finally { await loadAccess(); drawView(); } })}), h('span', {}, h('b', {}, t(label)), help ? h('span', {class: 'soft hint block'}, t(help)) : null));
-  return h('div', {class: 'stack'}, S.servers.length > 1 ? h('div', {}, choose(at, S.servers.map((s) => [s.id, s.name]), (v) => { S.accessAt = v; drawView(); }, {'aria-label': t('server')})) : null, h('datalist', {id: 'access-known'}, (S.people || []).map((p) => h('option', {value: p.name}))),
+  return h('div', {class: 'stack'}, h('datalist', {id: 'access-known'}, (S.people || []).map((p) => h('option', {value: p.name}))),
     panel([t('access_ops')], h('p', {class: 'pad soft'}, t('access_ops_help'), a.online ? h('span', {class: 'hint block'}, t('access_level_help')) : null), add('op'), list('op', a.ops)),
-    panel([t('access_white')], h('p', {class: 'pad soft'}, t('access_white_help')), turn('white-list', 'access_on', a.on), turn('enforce-whitelist', 'access_enforce', a.enforce, 'access_enforce_help'), a.on && !a.white.length ? h('div', {class: 'note'}, t('access_empty')) : null, add('white'), list('white', a.white)));
+    panel([t('access_white')], h('p', {class: 'pad soft'}, t('access_white_help')), turn('white-list', 'access_on', a.on), turn('enforce-whitelist', 'access_enforce', a.enforce, 'access_enforce_help'), a.on && !a.white.length ? h('div', {class: 'note'}, t('access_empty')) : null, add('white'), list('white', a.white)), banList());
 }
 /* ---- roles, their powers and tags in the game ---- */
 const ROLE_TAGS = {serveradmin: ['[Admin]', '[A]', '«Admin»', '«A»', '(Admin)', '[Boss]', '[Owner]'], moderator: ['[Mod]', '[M]', '«Mod»', '«M»', '(Mod)', '[Staff]', '[Helper]'], trusted: ['[VIP]', '[V]', '«VIP»', '«V»', '(VIP)', '[+]', '[*]']};
@@ -240,6 +241,7 @@ function tagIdeas(role) {
   const name = roleName(role), first = [...name][0].toUpperCase();
   return ['[]', '«»', '()'].flatMap((b) => [name, first].map((x) => b[0] + x + b[1])).filter((x) => [...x].length <= 14);
 }
+PAGES.access = () => [header(t('access')), accessPage()];
 function rolesPage() {
   const d = S.roles; if (!d) return h('div', {class: 'empty'}, t('loading'));
   const names = (role) => { const l = d.who[role] || []; return l.length ? h('div', {class: 'row role-who'}, l.slice(0, 30).map((n) => button(n, () => { Object.assign(S, {person: n.toLowerCase(), personPicked: true, peopleTab: 'people'}); drawView(); loadView().catch(report); }, 'small')), l.length > 30 ? h('span', {class: 'soft'}, '+' + num(l.length - 30)) : null) : h('p', {class: 'soft hint'}, t('role_nobody')); };
@@ -276,8 +278,8 @@ function tagEditor(role, d) {
 PAGES.players = () => {
   const list = $('people-list'), at = list ? list.scrollTop : 0;
   const tab = (v) => { S.peopleTab = v; drawView(); loadView().catch(report); };
-  const top = header(t('players'), segment(S.peopleTab, [['people', t('people')], ['search', t('search_tab')], ['roles', t('roles')], ['access', t('access')], ['bans', t('bans')], ['storage', t('storage')]], tab));
+  const top = header(t('players'), segment(S.peopleTab, [['people', t('people')], ['search', t('search_tab')], ['roles', t('roles')], ['storage', t('storage')]], tab));
   if (!S.people) return [top, h('div', {class: 'empty'}, t('loading'))];
   if (S.peopleTab === 'people') setTimeout(() => { const l = $('people-list'); if (l) l.scrollTop = at; });
-  return [top, S.peopleTab === 'roles' ? rolesPage() : S.peopleTab === 'search' ? chatSearch() : S.peopleTab === 'access' ? accessPage() : S.peopleTab === 'bans' ? banList() : S.peopleTab === 'storage' ? storage() : h('div', {class: 'people-split' + (S.personPicked ? ' picked' : '')}, peopleList(), personCard())];
+  return [top, S.peopleTab === 'roles' ? rolesPage() : S.peopleTab === 'search' ? chatSearch() : S.peopleTab === 'storage' ? storage() : h('div', {class: 'people-split' + (S.personPicked ? ' picked' : '')}, peopleList(), personCard())];
 };

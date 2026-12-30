@@ -157,6 +157,12 @@ Players do not need anything. Honestly said:
 * Recipes are read from files of the game, mods, KubeJS data and datapacks. What scripts or programs of mods add while the game
   starts is not there. Skins are downloaded by the server from Mojang and kept for a day.
 * **Claims** on the map: "loaded" are chunks loaded permanently, the dashed line is what the game loads around players.
+  Claims of FTB Chunks are changed right on the map: choose a tool and drag over chunks, or press the right button. It goes through
+  commands of the mod, so the limit of the owner counts; extra chunks are given in the menu of the team, while the player is in the
+  game. **Keep loaded** uses the command `/forceload` of the game and works without the mod. Claims of other mods are only shown.
+* A click into the map of any kind opens a menu: go there in 3D, bring a player there, watch the place. **Move to a place on the
+  map** in the menu of a player or a creature waits for a click on the map or on the small map.
+* Operators, the whitelist and bans belong to one instance and are on its page **Access**. Players and roles are common.
 * Keys, buttons of the mouse, its sensitivity and inverted axes are set by **Controls** in the walk. They belong to your account.
 * What players build appears after the game saves the world, about every 20 seconds while somebody watches. Players and creatures move at once.
 * Pictures of blocks and things come from the game itself (one click on the page **Updates**) and from the installed mods. Blocks
