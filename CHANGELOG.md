@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.3 (2026-12-30)
+
+* Performance: the length of a tick was counted with the waiting for the next one, so a game with nothing to do showed 50 ms and
+  99 %. Only the work is counted now. Old measurements are counted again when they are opened
+* Performance in the live game: the panel failed while a measurement was running, so nothing appeared and the next click said
+  "busy". It shows the progress now, and why there is nothing to colour when nobody was in the game. One progress bar instead of two
+* Villagers have their model and clothes of their land and profession also without a job, and creatures with an own name have the
+  model of their kind. Creatures without a model are listed in the log ("no model for")
+* Live game from above: creatures are shown by their faces instead of coloured squares
+* Live game from above: chests, barrels and other stores are marked, and the menu of the right button opens them or goes to them in 3D
+* Chunks loaded by `/forceload` have a menu: give all of them to a player, or stop loading them. Teams can have all their chunks loaded,
+  not loaded or given to somebody else, and a connected area of chunks can be given from the menu of the map
+* Tools for claims are a row of icons with the name and explanation of the chosen one
+* Menus have no empty lines
+
 ## 1.1.2 (2026-12-30)
 
 * Permanently loaded chunks are shown again: the list of the game was not read, so nothing appeared after **Keep loaded**

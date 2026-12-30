@@ -119,6 +119,7 @@ type Game struct {
 	auto  messenger
 	maps  worldMap
 	lib   libraryState
+	kinds kindShelf
 	book  recipeState
 	shelf shapeShelf
 

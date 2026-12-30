@@ -69,6 +69,30 @@ function creatureModel(kind) {
   const ready = (f) => { const each = (p) => { p.g = figureBoxes(p.b, f.w, f.h); const n = (p.n || '').toLowerCase(); p.sway = /leg|foot/.test(n) && !/upper|lower|_tip/.test(n) ? (/(right.*hind|hind.*right|back.*right|right.*back|left.*front|front.*left)/.test(n) ? 1 : /hind|front|back/.test(n) ? -1 : /right|leg[03]$/.test(n) ? 1 : -1) : /arm/.test(n) && !/armor|lower/.test(n) ? (/right/.test(n) ? -0.7 : 0.7) : 0; (p.k || []).forEach(each); }; f.parts.forEach(each); if (f.more) ready(f.more); return f; };
   fetch(`api/server/${S.at}/world/creature/${kind.replace(':', '+')}.json?${l.hash}`).then((r) => (r.ok ? r.json() : null)).then((f) => { if (f && CREATURE_MODELS.of === of) CREATURE_MODELS.models.set(kind, ready(f)); }).catch(() => { setTimeout(() => CREATURE_MODELS.models.delete(kind), 5000); }); return null;
 }
+/** The kind of a creature that is drawn, also of a villager who is called by the profession. */
+const modelKind = (n) => { const l = library(); return kindOfCreature(n) || (l && l.folk && l.folk[n.name] ? 'minecraft:villager' : ''); };
+/** Pictures of a villager one over another: the body, clothes of the land and of the profession. */
+function folkClothes(n, l, who_, pics) {
+  const path = (id, what) => { const [space, name] = id.includes(':') ? id.split(':') : ['minecraft', id]; return `${space}+entity~${who_}~${what}~${name.replace(/\//g, '~')}.png`; }, work = n.job || (l.folk && l.folk[n.name] || '').replace('.', ':'), out = pics.slice(0, 1);
+  out.push(n.land ? path(n.land, 'type') : pics[1]); if (work && !/(^|:)none$/.test(work)) out.push(path(work, 'profession')); return out.filter(Boolean);
+}
+const picsOf = (n, l, kind, f) => (/^minecraft:(zombie_)?villager$/.test(kind) ? folkClothes(n, l, kind.slice(10), f.pics) : f.pics);
+/** The face of a creature as a small picture: the front of its head in the model. 'egg' when only its egg has a picture,
+ * null when there is nothing (yet). */
+function creatureFace(n) {
+  const l = library(), kind = l && modelKind(n); if (!kind) return null; const f = creatureModel(kind), egg = () => (itemById(kind + '_spawn_egg') ? 'egg' : null); if (!f) return egg();
+  const pics = picsOf(n, l, kind, f).map((p) => skinPicture(`api/server/${S.at}/world/creature/${p}?${l.hash}`)), key = [kind, n.job, n.land].join('|'), done = pics.filter((p) => p.ok).length, faces = f.faces || (f.faces = new Map()), was = faces.get(key); if (was && was.done === done) return was.c || egg(); if (!done) return egg();
+  let head = null; const boxes = [], find = (p) => { if (!head && /^(real_?)?head$|(^|_)head$/i.test(p.n || '') && count(p)) head = p; (p.k || []).forEach(find); }, count = (p) => (p.b || []).length + (p.k || []).reduce((s, q) => s + count(q), 0); f.parts.forEach(find);
+  const take = (p, x, y, z, top) => { const a = top ? [0, 0, 0] : p.p; for (const b of p.b || []) boxes.push([b, x + a[0] + b.a[0], y + a[1] + b.a[1], z + a[2] + b.a[2]]); if (!(p.n === 'hat_rim' && head)) (p.k || []).forEach((q) => take(q, x + a[0], y + a[1], z + a[2])); }; if (head) take(head, 0, 0, 0, true); else f.parts.forEach((p) => take(p, 0, 0, 0));
+  const span = (i, j) => Math.max(...boxes.map((b) => b[i] + b[0].s[j])) - Math.min(...boxes.map((b) => b[i])), side = !head && span(3, 2) > 1.6 * span(1, 0), at = side ? 3 : 1, wide = side ? 2 : 0; if (!boxes.length) return egg();
+  if (head) { const main = boxes.reduce((a, b) => (b[0].s[0] * b[0].s[1] > a[0].s[0] * a[0].s[1] ? b : a)); for (let i = boxes.length - 1; i >= 0; i--) if (boxes[i][0].s[0] > main[0].s[0] * 1.9) boxes.splice(i, 1); }
+  const x0 = Math.min(...boxes.map((b) => b[at])), y0 = Math.min(...boxes.map((b) => b[2])), w = span(at, wide), hh = span(2, 1), k = 64 / Math.max(w, hh, 1), c = h('canvas', {width: 64, height: 64}), x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  boxes.sort((a, b) => (side ? a[1] - b[1] : b[3] - a[3])); let drawn = false; for (const p of pics) if (p.ok) for (const [b, bx, by, bz] of boxes) {
+    const [W, H, D] = b.s, [u, v] = b.t, q = b.f ? b.f[side ? 'east' : 'north'] : side ? [u, v + D, D, H] : [u + D, v + D, W, H]; if (!q || !q[2] || !q[3]) continue; const a = p.img.width / f.w, e = p.img.height / f.h, sx = Math.min(q[0], q[0] + q[2]), sy = Math.min(q[1], q[1] + q[3]), to = [((side ? bz : bx) - x0) * k + (64 - w * k) / 2, (by - y0) * k + (64 - hh * k) / 2, (side ? D : W) * k, H * k];
+    x.save(); if (b.m) { x.translate(2 * to[0] + to[2], 0); x.scale(-1, 1); } x.drawImage(p.img, sx * a, sy * e, Math.abs(q[2]) * a, Math.abs(q[3]) * e, ...to); x.restore(); drawn = true;
+  }
+  faces.set(key, {done, c: drawn ? c : null}); return drawn ? c : egg();
+}
 const thingIds = () => { const l = library(); if (!l) return new Map(); if (!l.byName) l.byName = new Map(l.items.map((i) => [i.n, i.id])); return l.byName; };
 
 /** Draws players into the world of the walk. */
@@ -98,7 +122,7 @@ class Figures {
   lying(id, [x, y, z], eye) { const a = performance.now() / 900, c = Math.cos(a) * 0.22, s = Math.sin(a) * 0.22, out = [], q = [[-1, 0.5], [-1, 0.06], [1, 0.06], [1, 0.5]], t_ = [[0, 0], [0, 1], [1, 1], [1, 0]]; for (const n of [0, 1, 2, 0, 2, 3]) out.push(x + q[n][0] * c - eye[0], y + q[n][1] - eye[1], z + q[n][0] * s - eye[2], ...t_[n], 0.95); this.jobs.push([this.thing(id), out, null]); }
   /** A creature by its real model. False when there is none, or not yet. */
   creature(n, [x, y, z], way, moving, eye, tint) {
-    const l = library(), kind = kindOfCreature(n) || (l && l.folk && l.folk[n.name] ? 'minecraft:villager' : ''); if (!kind) return false; const f = creatureModel(kind); if (!f) return false; const sn = Math.sin(way), cs = Math.cos(way), swing = moving ? Math.sin(performance.now() / 130) * 0.6 : 0;
+    const l = library(), kind = modelKind(n); if (!kind) return false; const f = creatureModel(kind); if (!f) return false; const sn = Math.sin(way), cs = Math.cos(way), swing = moving ? Math.sin(performance.now() / 130) * 0.6 : 0;
     const layer = (m, pics) => {
       const k = m.scale / 16, ready = pics.map((p) => skinPicture(`api/server/${S.at}/world/creature/${p}?${l.hash}`)).filter((p) => p.ok); if (!ready.length) return false; const out = [];
       const part = (p, M) => {
@@ -109,7 +133,7 @@ class Figures {
       // In the model x goes to the left of who looks at it, y down and the face looks against z.
       const M = [cs * k, 0, -sn * k, x - eye[0], 0, -k, 0, y + 24.016 * k - eye[1], -sn * k, 0, -cs * k, z - eye[2]]; for (const p of m.parts) part(p, M); for (const p of ready) this.jobs.push([this.texture(p.img, p.img.src), out, tint]); return true;
     };
-    const job = l.folk && l.folk[n.name]; if (!layer(f, job ? [...f.pics, `minecraft+entity~villager~profession~${job}.png`] : f.pics)) return false; if (f.more) layer(f.more, f.more.pics); return true;
+    if (!layer(f, picsOf(n, l, kind, f))) return false; if (f.more) layer(f.more, f.more.pics); return true;
   }
   draw(view, light) {
     if (!this.jobs.length) return; const gl = this.gl; gl.useProgram(this.look.p); gl.uniformMatrix4fv(this.look.u.eye, false, view); gl.uniform1i(this.look.u.skin, 1); gl.activeTexture(gl.TEXTURE1); gl.disable(gl.CULL_FACE); gl.depthFunc(gl.LEQUAL); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);

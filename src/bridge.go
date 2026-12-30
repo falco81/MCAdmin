@@ -41,6 +41,8 @@ type bridge struct {
 	bossSeen map[string]int       // how many times in a row, only for the loop that looks
 	figures  map[string]time.Time // administrators who walk in the browser
 	wear     map[string][]string  // what they have on, see dressed
+	folk     map[string]creature  // villagers by their UUID, see villagers
+	folkAt   time.Time
 
 	longOne sync.Mutex
 	lines   chan string // of the log, while somebody waits for an answer in it
@@ -355,7 +357,7 @@ var bossLife = map[string]int{"minecraft:ender_dragon": 200, "minecraft:wither":
 
 // bridgeBuild is raised with every change of the part that runs beside the game. It changes with a restart of the
 // game only, so administrators are told when an old one still runs.
-const bridgeBuild = "5"
+const bridgeBuild = "6"
 
 // bossLook reads the life of a boss. An answer about a player is not taken: a boss never has such a name.
 func (b *bridge) bossLook(kind string) (life float64, ok bool) {
@@ -727,6 +729,12 @@ func (b *bridge) obey(what string, a *arguments) (any, error) {
 		return b.residents()
 	case "scene":
 		return b.look3D(a)
+	case "noneof":
+		id, l := a.text(), strings.Split(a.text(), ",")
+		if !uuidForm.MatchString(id) || len(l) > 60 || slices.ContainsFunc(l, func(k string) bool { return !kindForm.MatchString(k) }) {
+			return nil, errValue
+		}
+		return b.noneOf(id, l)
 	case "edit":
 		return b.edit(a)
 	case "clone":
@@ -1184,10 +1192,12 @@ type creature struct {
 	H    float64 `json:"h"`
 	Y    float64 `json:"y"`
 	Life int     `json:"life,omitempty"`
-	Way  float64 `json:"way"` // degrees as the game counts them
+	Way  float64 `json:"way"`            // degrees as the game counts them
+	Job  string  `json:"job,omitempty"`  // of a villager
+	Land string  `json:"land,omitempty"` // where a villager is from
 }
 
-var entityWord = regexp.MustCompile(`(.+?) has the following entity data: (\[[^\]]*\]|-?[\d.]+[a-zA-Z]?)`)
+var entityWord = regexp.MustCompile(`(.+?) has the following entity data: (\[[^\]]*\]|\{[^{}]*\}|-?[\d.]+[a-zA-Z]?)`)
 
 // near asks all entities of a selector for a value. The answers come one behind another.
 func (b *bridge) near(c *rcon, dim, who, what string) ([][2]string, error) {
@@ -1250,11 +1260,91 @@ func (b *bridge) look3D(a *arguments) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := b.villagers(dim, box, npcs); err != nil {
+		return nil, err
+	}
 	items, err := b.creatures(b.scene, dim, "@e["+box+",type=item,limit=60,sort=nearest]", "item")
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"npcs": npcs, "items": items}, nil
+}
+
+// villagers adds what the game does not say in the name: a villager is called by the profession there. Professions
+// change rarely, so they are not asked for every time.
+func (b *bridge) villagers(dim, box string, l []creature) error {
+	b.mu.Lock()
+	if b.folk == nil || len(b.folk) > 5000 {
+		b.folk = map[string]creature{}
+	}
+	ask := time.Since(b.folkAt) > 5*time.Second
+	for i := range l {
+		if _, known := b.folk[l[i].ID]; !known && time.Since(b.folkAt) > time.Second {
+			ask = true
+		}
+	}
+	ask = ask && len(l) > 0 && b.since("1.14")
+	if ask {
+		b.folkAt = time.Now()
+	}
+	b.mu.Unlock()
+	if ask {
+		for _, k := range []string{"villager", "zombie_villager"} {
+			who := "@e[" + box + ",type=" + k + ",limit=120,sort=nearest]"
+			data, err := b.near(b.scene, dim, who, "VillagerData")
+			if err != nil {
+				return err
+			}
+			if len(data) == 0 {
+				continue
+			}
+			ids, err := b.near(b.scene, dim, who, "UUID")
+			if err != nil {
+				return err
+			}
+			if len(ids) != len(data) {
+				continue
+			}
+			b.mu.Lock()
+			for i := range data {
+				u, _, err := parseSNBT(ids[i][1])
+				v, _, err2 := parseSNBT(data[i][1])
+				n, _ := u.([]any)
+				c, ok := v.(compound)
+				if err == nil && err2 == nil && ok && ids[i][0] == data[i][0] {
+					b.folk[uuidOf(n)] = creature{Kind: "minecraft:" + k, Job: asText(c["profession"]), Land: asText(c["type"])}
+				}
+			}
+			b.mu.Unlock()
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := range l {
+		x, known := b.folk[l[i].ID]
+		if !known && ask && l[i].ID != "" {
+			b.folk[l[i].ID] = creature{} // somebody else
+		}
+		l[i].Kind, l[i].Job, l[i].Land = x.Kind, x.Job, x.Land
+	}
+	return nil
+}
+
+// noneOf tells whether a creature is of none of the given kinds: "yes", "no", "gone", or "kinds" when the game does not
+// know some of them.
+func (b *bridge) noneOf(id string, kinds []string) (string, error) {
+	s, err := b.scene.run("execute as " + id + " if entity @s[type=!" + strings.Join(kinds, ",type=!") + "]")
+	switch {
+	case err != nil:
+		return "", err
+	case strings.Contains(s, "Test passed"):
+		return "yes", nil
+	case strings.Contains(s, "Test failed"):
+		return "no", nil
+	case strings.Contains(s, "<--[HERE]"):
+		return "kinds", nil
+	}
+	return "gone", nil
 }
 
 func (b *bridge) residents() (any, error) {

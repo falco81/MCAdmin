@@ -275,6 +275,7 @@ var (
 	modelClass = regexp.MustCompile(`(?i)(model|render|layer)[^/]*\.class$`)
 	modelInDir = regexp.MustCompile(`(?i)/models?/[^$]+\.class$`)
 	entityPic  = regexp.MustCompile(`^assets/([a-z0-9_.-]+)/textures/((?:entity|entities|mob|mobs|models/entity)/[a-z0-9_./-]+)\.png$`)
+	folkPic    = regexp.MustCompile(`^entity/(?:zombie_)?villager/(?:type|profession)/[a-z0-9_.-]+$`)
 	geoFile    = regexp.MustCompile(`^assets/([a-z0-9_.-]+)/(?:geo|geckolib/models|models/geo|bedrock)/(.+?)(?:\.geo)?\.json$`)
 	sidePic    = regexp.MustCompile(`(?i)(eyes?|glow\w*|layer|overlay|saddle|armou?r|emissive|collar|_e|baby|angry|outer|inner|mask|charge\w*|tame|sleep\w*|marking\w*|_n|_s)$`)
 )
@@ -401,19 +402,24 @@ func (g *Game) makeCreatures(ctx context.Context, m *maker, jars []jarSource, l 
 			built[s] = append(built[s], mine...)
 		}
 	}
-	for _, x := range l.Folk {
-		p := "entity/villager/profession/" + x
-		if b := m.file("minecraft", "textures/"+p+".png"); b != nil {
-			if err := writeFile(filepath.Join(to, pictureFile("minecraft:"+p)), bytes.NewReader(b)); err != nil {
-				return err
+	for space, l := range pics { // clothes of villagers, mods add their own professions
+		for _, p := range l {
+			if !folkPic.MatchString(p) {
+				continue
+			}
+			if b := m.file(space, "textures/"+p+".png"); b != nil {
+				if err := writeFile(filepath.Join(to, pictureFile(space+":"+p)), bytes.NewReader(b)); err != nil {
+					return err
+				}
 			}
 		}
 	}
-	made := 0
+	made, missing := 0, []string{}
 	for id := range l.Entities {
 		space, name := spaced(id)
 		f := pickFigure(space, name, usual.layers, built[space], geos[space], pics)
 		if f == nil {
+			missing = append(missing, id)
 			continue
 		}
 		if err := g.keepFigure(m, f, to, strings.ReplaceAll(id, ":", "+")); err != nil {
@@ -422,6 +428,8 @@ func (g *Game) makeCreatures(ctx context.Context, m *maker, jars []jarSource, l 
 		made++
 	}
 	log.Printf("%s: models of %d creatures from %d, %d of them of the game, in %s", g.id, made, len(l.Entities), len(usual.layers), time.Since(began).Round(time.Millisecond))
+	slices.Sort(missing)
+	log.Printf("%s: no model for %s", g.id, strings.Join(missing, " "))
 	return ctx.Err()
 }
 

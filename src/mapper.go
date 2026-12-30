@@ -772,7 +772,7 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request, _ *Admin, g *G
 		gameFail(w, err)
 		return
 	}
-	reply(w, b)
+	reply(w, g.withKinds(b))
 }
 
 func (s *server) getThing(w http.ResponseWriter, r *http.Request, _ *Admin, g *Game) {

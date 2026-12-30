@@ -36,7 +36,7 @@ import (
 const (
 	tileSide     = 16
 	atlasSide    = 64 // tiles in a row of one page
-	libraryBuild = "7"
+	libraryBuild = "8"
 )
 
 type blockLook struct {
@@ -676,7 +676,7 @@ func (g *Game) makeLibrary(ctx context.Context, hash, dir string) (*library, err
 			}
 			continue
 		}
-		if x, ok := strings.CutPrefix(k, "entity.minecraft.villager."); ok && x != "none" {
+		if x, ok := strings.CutPrefix(k, "entity.minecraft.villager."); ok { // "none" is somebody without work
 			l.Folk[v] = x
 			continue
 		}

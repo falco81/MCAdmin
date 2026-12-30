@@ -128,7 +128,7 @@ without a click. The checks are off by default.
 
 ## Performance
 
-**Performance → Measure** asks the game to measure itself. Every block that works and every creature is timed for 10 to 120
+**Performance → Measure** asks the game to measure itself. Measure while somebody plays: an empty game moves no creatures and machines. Every block that works and every creature is timed for 10 to 120
 seconds, then the profiler of the game itself runs for ten more. Switch on **Colours in the live game** to see the results in
 the world: green costs nothing, red a lot. The key `H` switches the colours, `C` or the right button on a block tells why it
 is slow: what the game was seen doing for it, what to do about it, and its own settings.
@@ -156,7 +156,10 @@ Players do not need anything. Honestly said:
   see you as a figure with your name.
 * Recipes are read from files of the game, mods, KubeJS data and datapacks. What scripts or programs of mods add while the game
   starts is not there. Skins are downloaded by the server from Mojang and kept for a day.
+* From above, creatures are shown by the faces of their models and stores (chests, barrels, …) by a frame. The right button on a
+  store opens it or goes to it in 3D, also when more of them are one above another. The button with a chest hides them.
 * **Claims** on the map: "loaded" are chunks loaded permanently, the dashed line is what the game loads around players.
+  The menu **⋯** of a team or of `/forceload` gives all its chunks to a player, loads them or stops loading them.
   Claims of FTB Chunks are changed right on the map: choose a tool and drag over chunks, or press the right button. It goes through
   commands of the mod, so the limit of the owner counts; extra chunks are given in the menu of the team, while the player is in the
   game. **Keep loaded** uses the command `/forceload` of the game and works without the mod; chosen for a player, the chunks are claimed

@@ -335,6 +335,31 @@ func (s *server) postClaims(w http.ResponseWriter, r *http.Request, a *Admin, g 
 			res.Done += part.Done
 			res.Refused = append(res.Refused, part.Refused...)
 		}
+		// What was loaded for the owner stops with them. Chunks that nobody owns stay as they are.
+		on, free := [][2]int{}, false
+		for z := z0; z <= z1; z++ {
+			for x := x0; x <= x1; x++ {
+				if m := b.marks[claimPlace{in.Dim, x, z}]; m != nil && m.loaded {
+					if b.teams[m.team].Kind == "ftb" {
+						on = append(on, [2]int{x, z})
+					} else {
+						free = true
+					}
+				}
+			}
+		}
+		if err != nil || len(on) == 0 {
+			break
+		}
+		if !free {
+			err = keep(false)
+			break
+		}
+		for _, c := range on {
+			if _, err = g.ask(r.Context(), "keep", in.Dim, false, c[0], c[1], c[0], c[1]); err != nil {
+				break
+			}
+		}
 	case "load":
 		if in.Who != "" || in.Team != "" {
 			if err = assign(); err != nil {

@@ -2,7 +2,7 @@
 /* The live view of the world and its editor. The server sends only compressed chunks and places of players and
  * creatures, everything is unpacked and drawn here. The walk in the first person is in walk.js. */
 
-const L = {of: '', page: null, x: 0, y: 0, z: 0, dim: OVERWORLD, land: null, pen: null, cut: null, walk: false, goal: null, follow: '', names: true, light: true, grid: false, mini: true, chat: true, dimmed: true, finder: false, miniZ: 1, tool: 'hand', shape: 'brush', size: 1, item: 'minecraft:stone', state: '', where: 'on', liquid: 'water', paint: 'red', wire: 'redstone_wire', copy: null, low: 0, high: 0};
+const L = {of: '', page: null, x: 0, y: 0, z: 0, dim: OVERWORLD, land: null, pen: null, cut: null, walk: false, goal: null, follow: '', names: true, light: true, grid: false, mini: true, chat: true, chests: true, dimmed: true, finder: false, miniZ: 1, tool: 'hand', shape: 'brush', size: 1, item: 'minecraft:stone', state: '', where: 'on', liquid: 'water', paint: 'red', wire: 'redstone_wire', copy: null, low: 0, high: 0};
 function watchAt(x, y, follow, dim, h_) { L.goal = [x, y, dim || OVERWORLD, h_]; L.follow = follow || ''; if (panelCovers()) closePanel(); if ((S.view === 'live' || S.over) && L.page) L.page.goal(); else go('live'); }
 function stopFollow() { L.follow = ''; if (L.page) L.page.live(true); refreshView(); }
 /** Builds the live view when there is none for this server yet. It stays alive behind the panel and other pages. */
@@ -15,7 +15,7 @@ function drawLive() {
 }
 function dropLand() { if (L.land) L.land.close(); L.land = L.pen = null; }
 function reloadLive() { const b = $('live'); b.dataset.key = ''; dropLand(); drawLive(); }
-const keepLook = () => { try { localStorage.setItem('live', JSON.stringify(Object.fromEntries(['names', 'light', 'grid', 'mini', 'chat', 'dimmed'].map((k) => [k, L[k]])))); } catch (e) { /* optional */ } };
+const keepLook = () => { try { localStorage.setItem('live', JSON.stringify(Object.fromEntries(['names', 'light', 'grid', 'mini', 'chat', 'chests', 'dimmed'].map((k) => [k, L[k]])))); } catch (e) { /* optional */ } };
 try { const was = JSON.parse(localStorage.getItem('live') || '{}'); for (const k of ['names', 'light', 'grid', 'mini', 'chat', 'dimmed']) if (typeof was[k] === 'boolean') L[k] = was[k]; } catch (e) { /* the usual look */ }
 /** The chunks and the pen of the dimension that is watched. */
 function useLand() {
@@ -78,6 +78,7 @@ const FRIENDLY = /villager|wolf|cat|horse|parrot|golem|allay|trader|cow|pig(?!li
 const KEYS_HELP = [['Alt + Q', 'pn_title'], ['F', 'find_thing'], ['N', 'next_found'], ['G', 'go_to'], ['T', 'chat'], ['M', 'minimap'], ['L', 'light_as_game'], ['V', 'walk_start'], ['I', 'nbt_all'], ['H', 'ticks'], ['C', 'tk_why'], ['Q, E', 'key_cut'], ['1 – 8', 'editor'], ['W A S D', 'key_move'], ['+ −', 'key_zoom'], ['Ctrl + Z, Ctrl + Y', 'key_undo'], ['Esc', 'key_esc']];
 
 /* ---- the page ---- */
+const STORES = /chest|barrel|shulker|crate|drawer|cabinet|cupboard|vault|backpack|locker|storage_box|safe/;
 const TOOLS = {hand: 'M8 11V6a1.500 1.500 0 0 1 3 0v4V4.500a1.500 1.500 0 0 1 3 0V10V6a1.500 1.500 0 0 1 3 0v8c0 4-2 6-5.500 6S7 18 5 14.500l-1.200-2.200c-.6-1.300 1-2.300 2-1.200z', block: 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10', put: 'M7 3h10v9H7zM6 12h12v4H6zM7 16v5M17 16v5', erase: 'M4 15 13 6l6 6-8 8H8zM9 10l6 6', pick: 'M14 4l6 6M12 6l6 6-9 9H4v-5zM15 3l6 6', liquid: 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z', paint: 'M4 4h13v5H4zM17 6h3v6h-9v3M9 15h4v6H9z', wire: 'M4 6h6v12h10M4 4v4M20 16v4', select: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M11 4h2M11 20h2M4 11v2M20 11v2'};
 Object.assign(ICONS, Object.fromEntries(Object.entries(TOOLS).map(([k, v]) => ['tool_' + k, v])), {undo: 'M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3', redo: 'M15 5l5 5-5 5M20 10H10a6 6 0 0 0 0 12h3', heart: 'M12 20C5 15 3 11.500 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500c0 3-2 6.500-9 11.500z', walk: 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 8v6M12 10l-4 3M12 10l4 2M12 14l-3 7M12 14l3 7', layers: 'M12 4 3 9l9 5 9-5zM3 14l9 5 9-5', picture: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01'});
 
@@ -148,7 +149,7 @@ function livePage() {
       if (L.light) { if (c.shine !== day) lightImage(land, c, day); ctx.globalCompositeOperation = 'multiply'; ctx.imageSmoothingEnabled = true; ctx.drawImage(c.shineCv, a, b, w, hh); ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = L.z < px; }
     }
     if (missing && !land.busy) soon();
-    if (TK.show) drawHeat(ctx, cv, L.dim, k(), place, spot, inCut); if (now_) things(); drawPlayers(); marksFound(q, time);
+    if (TK.show) drawHeat(ctx, cv, L.dim, k(), place, spot, inCut); if (L.chests) drawStores(); if (now_) things(); drawPlayers(); marksFound(q, time);
     ctx.setTransform(q, 0, 0, q, cv.width / 2 - L.x * L.z, cv.height / 2 - L.y * L.z);
     if (L.grid && L.z >= 5 * k()) { const [x0, y0] = place([0, 0]), [x1, y1] = place([cv.width, cv.height]); for (let x = Math.ceil(x0); x < x1; x++) { ctx.fillStyle = x % 16 ? 'rgb(255 255 255/.12)' : 'rgb(255 220 90/.5)'; ctx.fillRect(x * 16, y0 * 16, 1 / q, (y1 - y0) * 16); } for (let y = Math.ceil(y0); y < y1; y++) { ctx.fillStyle = y % 16 ? 'rgb(255 255 255/.12)' : 'rgb(255 220 90/.5)'; ctx.fillRect(x0 * 16, y * 16, (x1 - x0) * 16, 1 / q); } }
     cursor(q); ctx.setTransform(1, 0, 0, 1, 0, 0); arrows(); drawMini(time);
@@ -160,10 +161,29 @@ function livePage() {
   function things() {
     const z = k(); for (const o of now_.items) { if (!inCut(o.h)) continue; const [x, y] = spot(...between(o)), r = Math.max(2 * z, L.z * 0.14); ctx.fillStyle = '#ffe9a8'; ctx.strokeStyle = 'rgb(0 0 0/.7)'; ctx.lineWidth = z; ctx.beginPath(); ctx.rect(x - r, y - r, 2 * r, 2 * r); ctx.fill(); ctx.stroke(); }
     for (const n of now_.npcs) {
-      if (!inCut(n.h)) continue; const [x, y] = spot(...between(n)), r = Math.max(4 * z, L.z * 0.36), good = FRIENDLY.test(n.name); const heat = TK.show ? heatOfCreature(n, L.dim) : null; ctx.fillStyle = heat ? heat.colour : good ? '#5fbf77' : `hsl(${[...n.name].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7) % 360} 50% 45%)`; ctx.strokeStyle = 'rgb(0 0 0/.75)'; ctx.lineWidth = 1.5 * z; ctx.beginPath(); ctx.roundRect(x - r, y - r, 2 * r, 2 * r, r * 0.35); ctx.fill(); ctx.stroke();
+      if (!inCut(n.h)) continue; const [x, y] = spot(...between(n)), r = Math.max(4 * z, L.z * 0.36), good = FRIENDLY.test(n.name); const heat = TK.show ? heatOfCreature(n, L.dim) : null; const face = creatureFace(n); if (face) {
+        const q = Math.max(9 * z, L.z * 0.48); ctx.fillStyle = heat ? heat.colour : 'rgb(24 30 28/.72)'; ctx.strokeStyle = heat ? heat.colour : good ? '#7fdc9b' : '#ff8f7a'; ctx.lineWidth = 1.5 * z; ctx.beginPath(); ctx.roundRect(x - q, y - q, 2 * q, 2 * q, q * 0.3); ctx.fill(); ctx.imageSmoothingEnabled = false; const e = q * 0.84; if (face === 'egg') drawItem(ctx, kindOfCreature(n) + '_spawn_egg', x - e, y - e, 2 * e); else ctx.drawImage(face, x - e, y - e, 2 * e, 2 * e); ctx.stroke();
+        if (L.names && L.z > 11 * z) word(heat ? `${n.name} ${msText(heat.ms)}` : n.name, x, y - q - 3 * z, good ? '#cfe6ff' : '#ffd9d0', 12); continue;
+      }
+      ctx.fillStyle = heat ? heat.colour : good ? '#5fbf77' : `hsl(${[...n.name].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7) % 360} 50% 45%)`; ctx.strokeStyle = 'rgb(0 0 0/.75)'; ctx.lineWidth = 1.5 * z; ctx.beginPath(); ctx.roundRect(x - r, y - r, 2 * r, 2 * r, r * 0.35); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.fillRect(x - r * 0.55, y - r * 0.35, r * 0.4, r * 0.4); ctx.fillRect(x + r * 0.15, y - r * 0.35, r * 0.4, r * 0.4); ctx.fillStyle = '#111'; ctx.fillRect(x - r * 0.4, y - r * 0.2, r * 0.22, r * 0.25); ctx.fillRect(x + r * 0.2, y - r * 0.2, r * 0.22, r * 0.25);
       if (L.names && L.z > 11 * z) word(heat ? `${n.name} ${msText(heat.ms)}` : n.name, x, y - r - 3 * z, good ? '#cfe6ff' : '#ffd9d0', 12);
     }
+  }
+  /** Chests of all loaded chunks, also those under a roof or in the ground, which are not seen from above. */
+  const storesOf = (c) => (c.stores && c.stores.of === c.boxes ? c.stores.l : (c.stores = {of: c.boxes, l: (c.boxes || []).filter((b) => STORES.test(b[3]) && !/ender_chest/.test(b[3]))}).l);
+  function drawStores() {
+    const z = k(), size = Math.max(11 * z, Math.min(L.z, 40 * z)), [x0, y0] = place([0, 0]), [x1, y1] = place([cv.width, cv.height]); let n = 0; if (L.z < 2 * z) return;
+    for (const c of land.chunks.values()) for (const b of storesOf(c)) {
+      if (b[0] < x0 - 1 || b[0] > x1 || b[2] < y0 - 1 || b[2] > y1 || !inCut(b[1]) || n++ > 1500) continue; const [x, y] = spot(b[0] + 0.5, b[2] + 0.5), a = x - size / 2, d = y - size / 2;
+      ctx.fillStyle = 'rgb(20 14 4/.55)'; ctx.strokeStyle = '#f0b429'; ctx.lineWidth = 1.5 * z; ctx.beginPath(); ctx.roundRect(a, d, size, size, size * 0.16); ctx.fill(); drawItem(ctx, itemById(b[3]) ? b[3] : 'minecraft:chest', a + size * 0.1, d + size * 0.08, size * 0.8); ctx.stroke();
+    }
+  }
+  /** Chests of the column under the pointer, the highest first. */
+  function storesAt(at) {
+    if (!L.chests || L.z < 2 * k()) return []; const [px, py] = place(at); let best = null, most = Math.max(8 * k(), L.z * 0.72); const all = [];
+    for (const c of land.chunks.values()) if (Math.abs(c.cx * 16 + 8 - px) < 40 && Math.abs(c.cz * 16 + 8 - py) < 40) for (const b of storesOf(c)) { if (!inCut(b[1])) continue; all.push(b); const [x, y] = spot(b[0] + 0.5, b[2] + 0.5), d = Math.hypot(x - at[0], y - at[1]); if (d < most) { most = d; best = b; } }
+    return best ? all.filter((b) => b[0] === best[0] && b[2] === best[2]).sort((a, b) => b[1] - a[1]) : [];
   }
   function drawPlayers() {
     const z = k(); for (const p of players_()) {
@@ -252,7 +272,7 @@ function livePage() {
   };
   const boxAt = (x, y) => { const v = land.column(x, y, L.cut); if (!v) return null; const l = [...v.over, [v.y, v.id]]; for (const [h_, i] of l.slice(0, 4)) { const s = lookOf(i); if (/_sign$/.test(s.name)) return ['sign', x, h_, y]; if (keepsThings(x, h_, y)) return ['chest', x, h_, y]; } return null; };
   /** The block with own data in a column, nearest to what is seen. */
-  const dataAt = (x, y, h_) => { const c = land.chunk(x >> 4, y >> 4); if (!c || !c.boxes) return null; const v = h_ === undefined ? topAt(x, y) : {h: h_}, l = c.boxes.filter((b) => b[0] === x && b[2] === y && (h_ === undefined ? L.cut === null || b[1] <= L.cut : b[1] === h_)); return l.sort((a, b) => Math.abs(a[1] - v.h) - Math.abs(b[1] - v.h))[0] || null; };
+  const dataAt = (x, y, h_) => { const c = land.chunk(x >> 4, y >> 4); if (!c || !c.boxes) return null; const v = (h_ === undefined ? topAt(x, y) : {h: h_}) || {h: 64}, l = c.boxes.filter((b) => b[0] === x && b[2] === y && (h_ === undefined ? L.cut === null || b[1] <= L.cut : b[1] === h_)); return l.sort((a, b) => Math.abs(a[1] - v.h) - Math.abs(b[1] - v.h))[0] || null; };
   const heatSpot = (x, y, h_) => { const d = heatNow(), at = d && d.dims.get(L.dim); return at && at.spots.find((s) => s.kind === 'box' && s.x === x && s.y === y && (h_ === undefined ? inCut(s.h) : s.h === h_)); };
   /** A block without own data has only its state: all properties can be changed. */
   const openState = async (x, h_, y, state) => {
@@ -271,9 +291,9 @@ function livePage() {
   const creatures = async (x, h_, y) => { const r = await askUntil({title: t('npc_here'), ok: t('call'), check: needName('npc'), fields: [findField('npc', t('creature'), creatureList()), number('n', t('amount'), 1, 1, 50)]}, (d) => edit({action: 'npcat', id: d.npc, x, h: h_, y, n: +d.n})); if (r) toast(t('done')); };
   const drop = async (x, h_, y) => { const v = await pickItem({title: t('item_here'), ok: t('drop')}); if (v) await edit({action: 'itemat', id: v.id, x, h: h_, y, n: v.n}); };
   const menuAt = (e, at) => {
-    const o = under(at); if (o) { popup(e, o[0] === 'player' ? playerItems(o[1]) : residentItems(o[1])); return; } const [x, y] = place(at).map(Math.floor); menuOf(e, x, y, topAt(x, y), boxAt(x, y));
+    const o = under(at); if (o) { popup(e, o[0] === 'player' ? playerItems(o[1]) : residentItems(o[1])); return; } const l = storesAt(at), [x, y] = l.length ? [l[0][0], l[0][2]] : place(at).map(Math.floor); menuOf(e, x, y, topAt(x, y), boxAt(x, y), l);
   };
-  const menuOf = (e, x, y, v, c) => { const h_ = v ? v.h : undefined, what = v && v.id ? lookOf(v.id).title : ''; popup(e, [`${what ? what + ' · ' : ''}${x} ${h_ === undefined ? '' : h_ + ' '}${y}`, c && [t(c[0] === 'chest' ? 'open_chest' : 'open_sign'), () => (c[0] === 'chest' ? openChest(c[1], c[2], c[3], L.dim) : openSign(c[1], c[2], c[3]))], heatSpot(x, y) && [t('tk_why') + ` (${perTick(heatSpot(x, y).ms)})`, () => openCause(heatSpot(x, y), L.dim)], dataAt(x, y) && [t('nbt_all') + '…', () => openData(x, y)], what && !walking && [t('tool_pick'), () => pickUp([x, y])], h_ !== undefined && [t('item_here'), () => drop(x, h_ + 1, y)], h_ !== undefined && [t('npc_here'), () => creatures(x, h_ + 1, y)], h_ !== undefined && !walking && [t('cut_here', h_), () => setCut(h_)], null, ...mapItems(x, y, true, h_).slice(1)].filter((i) => i || i === null)); };
+  const menuOf = (e, x, y, v, c, stores = []) => { const h_ = v ? v.h : undefined, what = v && v.id ? lookOf(v.id).title : ''; popup(e, [`${what ? what + ' · ' : ''}${x} ${h_ === undefined ? '' : h_ + ' '}${y}`, ...stores.flatMap((b) => [[t('chest_open_at', itemById(b[3]) ? itemTitle(b[3]) : t('open_chest'), b[1]), () => openChest(b[0], b[1], b[2], L.dim)], [t('chest_go', b[1]), () => walkTo(b[0] + 0.5, b[2] + 0.5, L.dim, b[1])]]), stores.length ? null : false, c && !stores.some((b) => b[1] === c[2]) && [t(c[0] === 'chest' ? 'open_chest' : 'open_sign'), () => (c[0] === 'chest' ? openChest(c[1], c[2], c[3], L.dim) : openSign(c[1], c[2], c[3]))], heatSpot(x, y) && [t('tk_why') + ` (${perTick(heatSpot(x, y).ms)})`, () => openCause(heatSpot(x, y), L.dim)], dataAt(x, y) && [t('nbt_all') + '…', () => openData(x, y)], what && !walking && [t('tool_pick'), () => pickUp([x, y])], h_ !== undefined && [t('item_here'), () => drop(x, h_ + 1, y)], h_ !== undefined && [t('npc_here'), () => creatures(x, h_ + 1, y)], h_ !== undefined && !walking && [t('cut_here', h_), () => setCut(h_)], null, ...mapItems(x, y, true, h_).slice(1)].filter((i) => i || i === null)); };
   const startWalk = (x, y, h_) => { L.walkAt = [x + 0.5, h_ === undefined ? null : h_ + 1, y + 0.5]; L.walk = true; drawLive(); };
 
   /* the height of the cut */
@@ -356,7 +376,7 @@ function livePage() {
   const flip = (key) => { L[key] = !L[key]; keepLook(); drawSide(); if (key === 'light') lightBox.checked = L.light; };
   function drawSide() {
     const b = (name, label, on, fn) => h('button', {type: 'button', class: 'tool', title: label, 'aria-label': label, 'aria-pressed': on === null ? null : String(!!on), onclick: fn}, icon(name));
-    side.replaceChildren(...[b('search', t('find_thing') + ' (F)', L.finder, () => { if (L.finder) { L.finder = false; seek(null); showFinder(); } else openFinder(); }), b('target', t('go_to') + ' (G)', null, goTo), b('chat', t('chat') + ' (T)', L.chat, () => flip('chat')), b('map', t('minimap') + ' (M)', L.mini, () => flip('mini')), b('access', t('claims_layer'), null, () => { M.claims = true; showOnMap(L.x, L.y, L.dim); }), b('ticks', t('ticks') + ' (H)', TK.show, () => showHeat(!TK.show)), b('bulb', t('light_as_game') + ' (L)', L.light, () => flip('light')), walking ? null : b('layers', t('cut_height') + ' (Q, E)', L.cut !== null, () => (L.cut === null ? moveCut(0) : setCut(null))), b('walk', t(walking ? 'walk_end' : 'walk_start') + ' (V)', walking, () => { if (walking) { L.walk = false; drawLive(); } else startWalk(Math.floor(L.x), Math.floor(L.y)); }), b(isFull() ? 'unfull' : 'full', t(isFull() ? 'pn_unfull' : 'fullscreen'), null, toggleFull)].filter(Boolean));
+    side.replaceChildren(...[b('search', t('find_thing') + ' (F)', L.finder, () => { if (L.finder) { L.finder = false; seek(null); showFinder(); } else openFinder(); }), b('target', t('go_to') + ' (G)', null, goTo), b('chat', t('chat') + ' (T)', L.chat, () => flip('chat')), b('map', t('minimap') + ' (M)', L.mini, () => flip('mini')), b('access', t('claims_layer'), null, () => { M.claims = true; showOnMap(L.x, L.y, L.dim); }), walking ? null : b('box', t('chests_layer'), L.chests, () => { flip('chests'); }), b('ticks', t('ticks') + ' (H)', TK.show, () => showHeat(!TK.show)), b('bulb', t('light_as_game') + ' (L)', L.light, () => flip('light')), walking ? null : b('layers', t('cut_height') + ' (Q, E)', L.cut !== null, () => (L.cut === null ? moveCut(0) : setCut(null))), b('walk', t(walking ? 'walk_end' : 'walk_start') + ' (V)', walking, () => { if (walking) { L.walk = false; drawLive(); } else startWalk(Math.floor(L.x), Math.floor(L.y)); }), b(isFull() ? 'unfull' : 'full', t(isFull() ? 'pn_unfull' : 'fullscreen'), null, toggleFull)].filter(Boolean));
     talk.hidden = !L.chat; mini.hidden = !L.mini;
   }
   /** Places worth a look: people, residents, the spawn point or any place by numbers. */
@@ -428,7 +448,7 @@ function livePage() {
   const legend = h('div', {class: 'heat-legend', hidden: true}), heat = () => { legend.hidden = !TK.show; legend.replaceChildren(...heatLegend(heat)); drawSide(); };
   box.append(cutBox, legend, side, finder, mini, talk, hud, bosses);
   const walk = walking ? new Walk({cv, box, land, pen, edit, note, menuOf, keepsThings, openData, heatSpot, openChest: (x, h_, y) => openChest(x, h_, y, L.dim), openSign, residentItems, say: () => { if (!L.chat) flip('chat'); talkInput.focus(); }, leave: () => { L.walk = false; drawLive(); }}) : null;
-  PIC.wake.add(wake); L.page = {goal, live, found: drawFound, finder: showFinder, chat: hear, full: drawSide, heat}; live(); drawTools(); heat(); if (TK.show && TK.of !== id) loadTicks().then(() => { if (!dead) heat(); }).catch(() => {}); setCut(L.cut); if (found()) L.finder = true; showFinder(); fillTalk();
+  PIC.wake.add(wake); L.page = {goal, live, found: drawFound, finder: showFinder, chat: hear, full: drawSide, heat}; live(); drawTools(); heat(); if (TK.show) loadTicks().then(() => { if (!dead) heat(); }).catch(() => {}); setCut(L.cut); if (found()) L.finder = true; showFinder(); fillTalk();
   loadLibrary().catch((e) => { toast(e.message, true); }).then(() => { if (dead) return; ready = true; for (const c of land.chunks.values()) c.dirty = true; reminder.replaceChildren(...[picturesNote()].filter(Boolean)); drawTools(); goal(); loadRegions(); loadTiles(); loadScene(); render(); });
   L.destroy = () => { dead = true; clearInterval(regionTimer); if (pen.wait.size) pen.send(); clearTimeout(tileTimer); cancelAnimationFrame(frameAsked); look.disconnect(); rooms.disconnect(); PIC.wake.delete(wake); if (walk) walk.close(); if (L.page && L.page.goal === goal) L.page = null; for (const c of land.chunks.values()) { c.cv = c.shineCv = null; c.px = 0; } };
   return [bar, reminder, box];

@@ -30,20 +30,52 @@ function keepWho(l) { if (!CE.who || l.some(([v]) => v === CE.who)) return; cons
 /** Lines of the menu of a place on the map. */
 function claimItems(x, y, dim) {
   const d = claimsNow(); if (!d) return []; const c = claimOn(dim, x, y), who = c && d.teams[c.n], [cx, cz] = chunkAt(x, y), box = [cx, cz, cx, cz], theirs = who && who.kind === 'ftb';
-  return [null, t('claims_chunk', cx, cz) + (who ? ' · ' + claimName(who) : ''), d.ftb && [t(theirs ? 'claims_give_other' : 'claims_give') + '…', () => claimFor(x, y, dim)], theirs && [t('claims_t_release'), () => claimsDo('release', dim, box)],
+  return [null, t('claims_chunk', cx, cz) + (who ? ' · ' + claimName(who) : ''), d.ftb && [t(theirs ? 'claims_give_other' : 'claims_give') + '…', () => claimFor(x, y, dim)], d.ftb && who && who.kind !== 'mod' && who.kind !== 'opac' && claimArea(dim, c).length > 1 && [t('claims_give_area') + '…', () => claimsGive([[dim, claimArea(dim, c)]], 't' + who.key)], theirs && [t('claims_t_release'), () => claimsDo('release', dim, box)],
     c && c.on ? [t('claims_t_unload'), () => claimsDo('unload', dim, box), '', who.kind === 'mod'] : [t('claims_t_load'), () => claimsDo('load', dim, box)]].filter((i) => i || i === null);
 }
 async function claimsExtra(name) {
   const r = await ask({title: t('claims_extra_for', name), help: t('claims_extra_help'), ok: t('save'), fields: h('div', {class: 'pair'}, field(t('claims_extra_claim'), h('input', {name: 'claim', type: 'number', min: '0', max: '100000', value: '100', required: true})), field(t('claims_extra_load'), h('input', {name: 'load', type: 'number', min: '0', max: '100000', value: '25', required: true})))});
   if (!r) return; await sapi('world/claims', {action: 'extra', who: name, claim: +r.claim, load: +r.load}); toast(t('saved')); if (M.page && M.page.claims) await M.page.claims();
 }
-const teamItems = (x) => { const all = [x.name, ...(x.members || [])], on = (game() ? game().players : []).filter((p) => all.includes(p.name)); return [claimName(x), [t('claims_draw_for'), () => { Object.assign(CE, {tool: 'claim', who: 't' + x.key, name: claimName(x)}); if (M.page && M.page.claims) return M.page.claims(); }], ...on.map((p) => [t('claims_extra_for', p.name) + '…', () => claimsExtra(p.name)]), null,
-  [t('claims_unload_all'), async () => { if (await sure(t('claims_unload_all') + '?', claimName(x), t('claims_t_unload'))) await claimsDo('unloadall', M.dim, null, 't' + x.key); }], [t('claims_release_all'), async () => { if (await sure(t('claims_release_all') + '?', t('claims_release_help', claimName(x), num(x.claimed)), t('claims_t_release'))) await claimsDo('releaseall', M.dim, null, 't' + x.key); }, 'bad']]; };
+/** Chunks as few boxes as possible, the server takes boxes. */
+function claimBoxes(cells) {
+  const left = new Map(cells.map((c) => [c.x + '/' + c.z, c])), most = Math.min(16, Math.floor(Math.sqrt(claimsNow().most))), out = [], has = (x, z) => left.has(x + '/' + z);
+  for (const c of cells.slice().sort((a, b) => a.z - b.z || a.x - b.x)) {
+    if (!has(c.x, c.z)) continue; let w = 1, d = 1; while (w < most && has(c.x + w, c.z)) w++;
+    const row = (z) => { for (let i = 0; i < w; i++) if (!has(c.x + i, z)) return false; return true; }; while (d < most && row(c.z + d)) d++;
+    for (let i = 0; i < w; i++) for (let k = 0; k < d; k++) left.delete((c.x + i) + '/' + (c.z + k)); out.push([c.x, c.z, c.x + w - 1, c.z + d - 1]);
+  } return out;
+}
+/** All chunks of a team by dimensions. */
+const cellsOf = (x) => { const n = claimsNow().teams.findIndex((o) => o.key === x.key), out = []; for (const [dim, m] of CL.at) { const l = [...m.values()].filter((c) => c.n === n); if (l.length) out.push([dim, l]); } return out; };
+/** The part that a chunk is connected with. */
+function claimArea(dim, c) { const m = CL.at.get(dim), seen = new Set([c]); for (const q of seen) for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const o = m.get((q.x + x) + '/' + (q.z + z)); if (o && o.n === c.n) seen.add(o); } return [...seen]; }
+/** Does one thing after another with many chunks: [action, dimension, chunks]. */
+async function claimsMany(jobs, who) {
+  if (CE.busy) return; CE.busy = true; let refused = 0; toast(t('claims_working'));
+  try { for (const [action, dim, cells] of jobs) for (const box of claimBoxes(cells)) refused += (await sapi('world/claims', {action, dim, box, ...(who ? whoBody(who) : {})})).refused; toast(refused ? t('claims_refused', num(refused)) : t('claims_done'), !!refused); } finally { CE.busy = false; if (M.page && M.page.claims) await M.page.claims(); else await loadClaims(); }
+}
+/** Gives chunks to somebody, those that are loaded stay so. */
+async function claimsGive(places, but) {
+  const l = claimWho().filter(([v]) => v !== but), n = places.reduce((a, [, c]) => a + c.length, 0); if (!l.length) throw new ApiError(t('claims_nobody')); const r = await ask({title: t('claims_give_many', num(n)), help: t('claims_limit_help'), ok: t('claims_t_claim'), fields: field(t('claims_owner'), choose(l.some(([v]) => v === CE.who) ? CE.who : l[0][0], l, () => {}, {name: 'who'}))}); if (!r) return;
+  CE.who = r.who; CE.name = (l.find(([q]) => q === r.who) || [])[1]; await claimsMany(places.flatMap(([dim, c]) => [['load', dim, c.filter((q) => q.on)], ['claim', dim, c.filter((q) => !q.on)]]), r.who);
+}
+const loadedOf = (x) => cellsOf(x).map(([dim, l]) => ['unload', dim, l.filter((c) => c.on)]).filter(([, , l]) => l.length);
+function teamItems(x) {
+  const d = claimsNow(), stop = [t(x.kind === 'game' ? 'claims_unload_game' : 'claims_unload_all'), async () => { if (await sure(t(x.kind === 'game' ? 'claims_unload_game' : 'claims_unload_all') + '?', claimName(x), t('claims_t_unload'))) await claimsMany(loadedOf(x)); }], give = [t('claims_give_all') + '…', () => claimsGive(cellsOf(x), 't' + x.key)];
+  if (x.kind === 'game') return [claimName(x), d.ftb && give, stop].filter(Boolean);
+  const all = [x.name, ...(x.members || [])], on = (game() ? game().players : []).filter((p) => all.includes(p.name)), draw = (tool) => () => { Object.assign(CE, {tool, who: 't' + x.key, name: claimName(x)}); if (M.page && M.page.claims) return M.page.claims(); };
+  return [claimName(x), [t('claims_draw_for'), draw('claim')], [t('claims_draw_load'), draw('load')], ...on.map((p) => [t('claims_extra_for', p.name) + '…', () => claimsExtra(p.name)]), null,
+    x.loaded < x.claimed && [t('claims_load_all'), async () => { if (await sure(t('claims_load_all') + '?', t('claims_load_help', num(x.claimed)), t('claims_t_load'))) await claimsMany(cellsOf(x).map(([dim, l]) => ['load', dim, l.filter((c) => !c.on)])); }], x.loaded && stop, give,
+    [t('claims_release_all'), async () => { if (await sure(t('claims_release_all') + '?', t('claims_release_help', claimName(x), num(x.claimed)), t('claims_t_release'))) await claimsMany(cellsOf(x).map(([dim, l]) => ['release', dim, l])); }, 'bad']].filter((i) => i || i === null);
+}
 /** Tools: with one of them the left button draws an area of chunks. */
 function claimTools(redo) {
   const d = claimsNow(), l = claimWho(), pick = (k) => { CE.tool = CE.tool === k ? '' : k; CE.from = CE.to = null; redo(); }; keepWho(l);
-  return h('div', {class: 'claims-tools'}, h('div', {class: 'chips'}, [d.ftb && 'claim', d.ftb && 'release', 'load', 'unload'].filter(Boolean).map((k) => h('button', {type: 'button', class: 'chip', 'aria-pressed': String(CE.tool === k), 'data-focus': 'ce-' + k, onclick: () => pick(k)}, t('claims_t_' + k)))),
-    CE.tool === 'claim' || CE.tool === 'load' && d.ftb ? choose(CE.who, [['', t(CE.tool === 'load' ? 'claims_no_owner' : 'claims_choose')], ...l], (v) => { CE.who = v; CE.name = (l.find(([q]) => q === v) || [])[1]; }, {'aria-label': t('claims_owner'), 'data-focus': 'ce-who'}) : null, h('div', {class: 'soft hint'}, t(CE.tool ? 'claims_drag' : d.ftb ? 'claims_tools_help' : 'claims_no_mod')));
+  const tool = (k) => h('button', {type: 'button', 'aria-pressed': String((CE.tool || 'move') === k), title: t('claims_t_' + k), 'aria-label': t('claims_t_' + k), 'data-focus': 'ce-' + k, onclick: () => pick(k === 'move' ? CE.tool : k)}, icon('claim_' + k));
+  return h('div', {class: 'claims-tools'}, h('div', {class: 'claims-row'}, ['move', d.ftb && 'claim', d.ftb && 'release', 'load', 'unload'].filter(Boolean).map(tool)),
+    h('div', {}, h('b', {}, t('claims_t_' + (CE.tool || 'move'))), h('div', {class: 'soft hint'}, t('claims_h_' + (CE.tool || 'move')), d.ftb || CE.tool ? '' : ' ' + t('claims_no_mod'))),
+    CE.tool === 'claim' || CE.tool === 'load' && d.ftb ? choose(CE.who, [['', t(CE.tool === 'load' ? 'claims_no_owner' : 'claims_choose')], ...l], (v) => { CE.who = v; CE.name = (l.find(([q]) => q === v) || [])[1]; }, {'aria-label': t('claims_owner'), 'data-focus': 'ce-who'}) : null);
 }
 const claimColour = (x) => x.colour || (x.kind === 'game' ? '#9fb4c4' : nameColour(x.key));
 const claimName = (x) => x.kind === 'game' ? t('claims_game') : x.kind === 'mod' ? t('claims_mod', x.name) : x.name;
@@ -90,7 +122,7 @@ function claimsPanel(dim, redo) {
   box.append(h('div', {class: 'claims-head'}, h('b', {class: 'grow'}, t('claims')), h('span', {}, t('claims_claimed'), ' ', h('b', {}, num(sum('claimed')))), h('span', {class: 'on'}, t('claims_forced'), ' ', h('b', {}, num(sum('loaded'))))), claimTools(redo),
     l.length ? h('div', {class: 'claims-list'}, l.map((x) => h('div', {class: 'claims-team'}, h('i', {style: {background: claimColour(x)}}), h('div', {class: 'grow'}, h('b', {}, claimName(x)), (x.members || []).length ? h('div', {class: 'soft'}, x.members.join(', ')) : null,
       h('div', {class: 'soft'}, x.claimed ? t('claims_claimed') + ' ' + of(x.claimed, x.most) + ' · ' : '', t('claims_forced') + ' ' + of(x.loaded, x.mostOn)),
-      h('div', {class: 'chips'}, Object.entries(x.dims).map(([k, n]) => h('button', {type: 'button', class: 'chip', 'aria-pressed': String(k === dim), onclick: () => there(x, k)}, `${dimName(k)} ${num(n)}`)))), x.kind === 'ftb' ? more(() => teamItems(x)) : null))) : h('div', {class: 'claims-none soft'}, t('claims_none')),
+      h('div', {class: 'chips'}, Object.entries(x.dims).map(([k, n]) => h('button', {type: 'button', class: 'chip', 'aria-pressed': String(k === dim), onclick: () => there(x, k)}, `${dimName(k)} ${num(n)}`)))), x.kind === 'ftb' || x.kind === 'game' ? more(() => teamItems(x)) : null))) : h('div', {class: 'claims-none soft'}, t('claims_none')),
     h('div', {class: 'claims-note soft'}, t('claims_note')));
   return box;
 }

@@ -16,6 +16,7 @@ const srv = () => serverById(S.at);
 const game = () => { const s = srv(); return s && s.status === 'running' ? s.state : null; };
 const here = () => { const g = game(); return g ? g.players : []; };
 const ICONS = {
+  claim_move: 'M8 11V6a1.500 1.500 0 0 1 3 0v4V4.500a1.500 1.500 0 0 1 3 0V10V6a1.500 1.500 0 0 1 3 0v8c0 4-2 6-5.500 6S7 18 5 14.500l-1.200-2.200c-.6-1.300 1-2.300 2-1.200z', claim_claim: 'M5 21V4M5 4h13l-3 4.500 3 4.500H5', claim_release: 'M5 21V5M8 4h10l-3 4.500 3 4.500H16.500M5 13h7M3 3l18 18', claim_load: 'M13 2 5 14h6l-1 8 8-12h-6z', claim_unload: 'M10.500 5.500 13 2l-.7 6M15.500 10H18l-1.800 2.700M14 16l-4 6 1-8H5l3-4.500M3 3l18 18',
   servers: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01M12 7h5M12 17h5',
   rules: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3', messages: 'M3 5h15v14H5a2 2 0 0 1-2-2zM18 9h3v8a2 2 0 0 1-2 2M6 8h9v4H6zM6 15h9', status: 'M3 12h4l3-7 4 14 3-7h4', backups: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', close: 'M6 6l12 12M18 6L6 18', folder: 'M3 6h6l2 2h10v11H3z', network: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
   lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3', terminal: 'M3 5h18v14H3zM7 9.500l3 2.5-3 2.500M12.5 15H17', share: 'M4 5h16v10H4zM9 19h6M12 15v4',
@@ -142,7 +143,7 @@ function popup(ev, items) {
   if (closePopup) closePopup();
   const last = document.activeElement, at = ev && ev.clientX !== undefined && (ev.clientX || ev.clientY) ? [ev.clientX, ev.clientY] : (() => { const r = (last || document.body).getBoundingClientRect(); return [r.left, r.bottom]; })();
   const run = (fn) => { close(); act(() => fn({clientX: at[0], clientY: at[1]}))(); };
-  const menu = h('div', {class: 'popup', role: 'menu', tabindex: '-1', oncontextmenu: (e) => e.preventDefault()}, items.filter((i) => i !== false).map((i) => (i === null ? h('hr') : typeof i === 'string' ? h('div', {class: 'name'}, i) : h('button', {type: 'button', role: 'menuitem', class: i[2] || null, disabled: !!i[3], onclick: () => run(i[1])}, i[0]))));
+  const menu = h('div', {class: 'popup', role: 'menu', tabindex: '-1', oncontextmenu: (e) => e.preventDefault()}, items.filter((i) => i !== false).filter((i, n, l) => i !== null || n > 1 && n < l.length - 1 && l[n - 1] !== null && l.slice(n).some((q) => q)).map((i) => (i === null ? h('hr') : typeof i === 'string' ? h('div', {class: 'name'}, i) : h('button', {type: 'button', role: 'menuitem', class: i[2] || null, disabled: !!i[3], onclick: () => run(i[1])}, i[0]))));
   const outside = (e) => { if (!menu.contains(e.target)) { closedBy = e.timeStamp; close(); } };
   const keys = (e) => {
     const all = [...menu.querySelectorAll('button:not(:disabled)')], n = all.indexOf(document.activeElement);
